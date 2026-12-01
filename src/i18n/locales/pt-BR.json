@@ -820,5 +820,13 @@
   "error.storageCredentialsNotConfigured": "Credenciais do projeto destino não configuradas. É necessário SUPABASE_PROJECT_ID e SUPABASE_ACCESS_TOKEN",
   "error.supabaseCredentialsNotConfigured": "Credenciais do Supabase não configuradas. É necessário NEXT_PUBLIC_SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY",
   "restore.verified.remapUrls": "Atualizar os endereços Supabase do projeto antigo para o novo nos dados e arquivos? (Inclui URLs em campos JSON; outros textos e IDs são preservados.)",
-  "backup.environmentSaved": "Configuração salva em .env.local; disponível para a próxima execução, mesmo se o backup falhar."
+  "backup.environmentSaved": "Configuração salva em .env.local; disponível para a próxima execução, mesmo se o backup falhar.",
+  "backup.storage.processing": "Storage {bucket}: {expected} arquivos esperados pelo inventário do banco.",
+  "backup.storage.listed": "Storage {bucket}: {count} arquivos encontrados (paginação em andamento).",
+  "backup.storage.downloaded": "Storage {bucket}: {downloaded} baixados; {attempted}/{total} tentativas concluídas.",
+  "backup.storage.summary": "Storage {bucket}: esperados {expected}, encontrados {found}, baixados {downloaded}, faltantes {missing}, inesperados {unexpected}, alterados {changed}, erros {errors}.",
+  "backup.storage.complete": "Storage: exportação concluída e conferida. Detalhes: storage-verification.json.",
+  "backup.storage.incomplete": "Storage: exportação incompleta. Arquivos baixados e temporários preservados. Consulte storage-verification.json para caminhos ausentes, falhas e possíveis mudanças na origem.",
+  "backup.storage.failed": "Storage: falha na exportação ({code}; HTTP {status}). Arquivos disponíveis preservados.",
+  "backup.storage.rechecking": "Storage {bucket}: conferindo novamente a listagem para detectar mudanças durante os downloads."
 }

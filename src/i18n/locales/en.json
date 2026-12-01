@@ -821,5 +821,13 @@
   "error.storageCredentialsNotConfigured": "Target project credentials not configured. SUPABASE_PROJECT_ID and SUPABASE_ACCESS_TOKEN are required",
   "error.supabaseCredentialsNotConfigured": "Supabase credentials not configured. NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required",
   "restore.verified.remapUrls": "Update old Supabase service URLs to the new project in data and files? (Includes URLs inside JSON; unrelated text and IDs are preserved.)",
-  "backup.environmentSaved": "Configuration saved to .env.local; available on the next run even if backup fails."
+  "backup.environmentSaved": "Configuration saved to .env.local; available on the next run even if backup fails.",
+  "backup.storage.processing": "Storage {bucket}: {expected} files expected from the database inventory.",
+  "backup.storage.listed": "Storage {bucket}: {count} files listed (pagination in progress).",
+  "backup.storage.downloaded": "Storage {bucket}: {downloaded} downloaded; {attempted}/{total} attempted.",
+  "backup.storage.summary": "Storage {bucket}: expected {expected}, found {found}, downloaded {downloaded}, missing {missing}, unexpected {unexpected}, changed {changed}, errors {errors}.",
+  "backup.storage.complete": "Storage: export completed and reconciled. Details: storage-verification.json.",
+  "backup.storage.incomplete": "Storage: incomplete export. Successful files and staging data preserved. See storage-verification.json for missing paths, failures and possible source changes.",
+  "backup.storage.failed": "Storage: export failed ({code}; HTTP {status}). Available files preserved.",
+  "backup.storage.rechecking": "Storage {bucket}: checking the listing again for changes during download."
 }

@@ -692,6 +692,20 @@ Use Node.js LTS 22, 24 ou 26 e Docker ativo. O pacote inclui Supabase CLI 2.122.
 
 O backup usa diretórios temporários para SQL, roles, Functions e migrations, preserva os arquivos do projeto e retorna código 1/status incomplete quando um componente solicitado falha. Os arquivos concluídos ficam disponíveis, mas o conjunto não deve ser tratado como completo. Desde a 1.0.14, cada valor confirmado é salvo imediatamente em `.env.local`, antes da exportação, para não ser perdido em falhas ou cancelamentos. As demais configurações são preservadas. O backup guarda o arquivo anterior ao mapeamento em `env/.env.local.before` e a configuração usada em `env/.env.local`. A licença digitada também é salva antes da validação.
 
-Após publicação, no Sicoop execute `npm install --save-exact smoonb@1.0.14`, confira `npx smoonb --version` e execute um novo backup. A versão 0.0.60 não consulta o validador e não pode ser bloqueada remotamente. Não reutilize um backup incompleto como se fosse completo.
+Após publicação, no Sicoop execute `npm install --save-exact smoonb@1.0.15`, confira `npx smoonb --version` e execute um novo backup. A versão 0.0.60 não consulta o validador e não pode ser bloqueada remotamente. Não reutilize um backup incompleto como se fosse completo.
 
 Na 1.0.13, bancos sem histórico de migrations concluem essa etapa com zero arquivos. Falhas reais de conexão/permissão continuam produzindo backup incompleto, sempre com resumo de todas as etapas.
+
+## Storage a partir da 1.0.15
+
+A listagem percorre todas as páginas de cada pasta, inclusive pastas com milhares de subpastas. O limite de 1.000 refere-se ao tamanho solicitado por chamada, nunca ao total exportado. A busca avança pela quantidade recebida até uma página vazia, sem teto de arquivos ou páginas no aplicativo. Falhas transitórias recebem até quatro tentativas; permissões negadas e arquivos inexistentes são registrados sem repetição inútil. Downloads têm timeout por inatividade, sem prazo total proporcional ao tamanho do arquivo.
+
+O conteúdo dos arquivos é transferido para disco e para o ZIP em fluxo. ZIP64 é selecionado automaticamente quando necessário. O inventário do banco também é lido em fluxo; índices de caminhos, metadados e diretório do ZIP ainda usam memória proporcional à quantidade de objetos. São necessários espaço para os downloads e para o ZIP. O tempo cresce com o volume de dados e o número de chamadas; não prometemos capacidade ilimitada independentemente dos recursos da máquina e do serviço.
+
+`storage-verification.json` registra caminhos ausentes e inesperados, falhas por página/arquivo, possíveis alterações na origem e hashes SHA-256 dos arquivos baixados. `backup-manifest.json` e o resumo mostram os totais por bucket. Os hashes são recibos locais, não uma prova de snapshot remoto atômico. A comparação usa caminhos, tamanhos e metadados disponíveis em duas listagens e no inventário do banco. Diferenças deixam o backup incompleto: não são automaticamente atribuídas a perda de dados nem ignoradas como atividade normal.
+
+Evite alterações no projeto durante um backup destinado à restauração consistente. Banco e Storage são capturados em momentos distintos; mesmo duas listagens iguais não garantem atomicidade. Após corrigir uma falha ou estabilizar a origem, faça um novo backup completo em outra pasta. A versão nova não corrige retroativamente arquivos ausentes de um backup antigo.
+
+Os temporários usam nomes opacos em `storage_temp`; o campo `stagedFile` do relatório associa cada um ao caminho original. O ZIP conserva os nomes e a estrutura usados pela restauração. Em falha, temporários e arquivos concluídos são preservados automaticamente. Erros de criação do ZIP preservam também o arquivo `.part`, que não deve ser tratado como ZIP concluído. Não apague esses arquivos antes de analisar o relatório.
+
+Validação: `npm test` cobre paginação acima de 50 mil arquivos, subpastas, páginas exatas/vazias, mudanças, permissões, tentativas e falhas parciais. `npm run test:storage:scale` usa HTTP local com 64 MiB e ZIP64 de 65.537 entradas, conferido com o leitor usado no restore. Esses testes não transferem dados de clientes. A restauração ainda usa um leitor que carrega o ZIP em memória; este release melhora a escala do backup, mas não homologa restaurações de arquivos multi-GiB nem um limite universal de capacidade.

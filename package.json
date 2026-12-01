@@ -1,6 +1,6 @@
 {
   "name": "smoonb",
-  "version": "1.0.14",
+  "version": "1.0.15",
   "description": "Complete Supabase backup and migration tool. https://www.smoonb.com/#price",
   "preferGlobal": false,
   "preventGlobalInstall": true,
@@ -20,7 +20,8 @@
     "prepublishOnly": "npm test && npm run lint && npm run build",
     "test:docker": "node tests/integration/circular-restore.js",
     "test:restore:docker": "node tests/integration/verified-restore.js",
-    "test:backup:docker": "node tests/integration/backup-isolation.js"
+    "test:backup:docker": "node tests/integration/backup-isolation.js",
+    "test:storage:scale": "node tests/integration/storage-scale.js"
   },
   "keywords": [
     "supabase",
@@ -44,7 +45,8 @@
     "commander": "^11.1.0",
     "env-paths": "^4.0.0",
     "inquirer": "^8.2.7",
-    "supabase": "2.122.1"
+    "supabase": "2.122.1",
+    "yazl": "3.3.1"
   },
   "type": "commonjs",
   "devDependencies": {

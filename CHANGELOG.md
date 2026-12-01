@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.15] - 2026-12-01
+
+### Fixed
+- Paginate every Storage directory with stable name ordering until an empty page; no application cap on total objects, folders or pages. Continue correctly when the server returns smaller pages. Detect repeated/overlapping pages instead of looping or accepting omissions.
+- Retry transient returned API errors and network failures with bounded backoff; abort stalled requests. Preserve partial listings and downloaded objects while reporting failed pages and paths.
+- Reconcile paths and available object metadata against the database inventory and a second listing after downloads. Equal counts alone no longer imply success. Concurrent changes or unexplained inventory differences remain incomplete.
+- Report expected, found, downloaded, missing, unexpected, changed and failed objects per bucket. Store path-level evidence and SHA-256 receipts in storage-verification.json; never record raw request errors or credentials.
+
+### Changed
+- Stream the Storage inventory from the compressed database dump, download bodies to disk and write ZIP/ZIP64 with pinned yazl 3.3.1. File contents are no longer accumulated in memory to build the archive.
+- Use opaque staging filenames to avoid Windows case collisions, reserved names and object-key path length problems; preserve original object names inside the ZIP. Keep staging and successful files automatically on incomplete export.
+- Add synthetic 50,001-object pagination coverage and local HTTP/ZIP64 integration with 65,537 entries, including compatibility with the existing restore ZIP reader. CI runs scale integration on Windows and Linux.
+
 ## [1.0.14] - 2026-11-05
 
 ### Fixed
