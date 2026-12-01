@@ -19,8 +19,8 @@ async function install(spec, cwd, scripts) {
   if (result.error || result.status !== 0) throw Error(`Isolated install failed (exit ${result.status}); log: ${path.join(cwd, 'install.log')}`);
   assert.doesNotMatch(result.stderr, /ERESOLVE|EBADENGINE/);
   if (scripts) {
-    assert.match(result.stdout, /smoonb@[^\s]+ preinstall/);
-    assert.match(result.stdout, /smoonb@[^\s]+ postinstall/);
+    assert.match(result.stdout + result.stderr, /smoonb@[^\s]+ preinstall/);
+    assert.match(result.stdout + result.stderr, /smoonb@[^\s]+ postinstall/);
   }
 }
 async function inspect(cwd, expectedLock, version) {
@@ -29,7 +29,7 @@ async function inspect(cwd, expectedLock, version) {
   assert.equal(pkg.version, version);
   assert.equal(pkg.devDependencies, undefined);
   assert.deepEqual(Object.keys(pkg.scripts).sort(), ['postinstall', 'preinstall']);
-  const actualLock = JSON.parse(await fs.readFile(path.join(installed, 'npm-shrinkwrap.json'), 'utf8'));
+  const actualLock = JSON.parse(await fs.readFile(path.join(installed, 'runtime-lock.json'), 'utf8'));
   assert.deepEqual(actualLock, expectedLock);
   const tree = JSON.parse(checkedNpm(['ls', '--all', '--json'], cwd).stdout);
   assert.deepEqual(tree.problems || [], []);
@@ -67,7 +67,8 @@ async function inspect(cwd, expectedLock, version) {
   try {
     const packed = await packRelease({ root, destination: fixture });
     assert.deepEqual(await fs.readFile(path.join(root, 'package-lock.json')), beforeLock);
-    assert.ok(packed.files.includes('npm-shrinkwrap.json'));
+    assert.ok(packed.files.includes('runtime-lock.json'));
+    assert.ok(!packed.files.includes('npm-shrinkwrap.json'));
     assert.ok(packed.files.includes('src/commands/backup/storage-export.js'));
     assert.ok(packed.files.every(f => !/^(tests|scripts|backups)\//.test(f) && !/(^|\/)\.env/.test(f)));
     assert.ok(packed.files.some(f => f.startsWith('node_modules/yazl/')));

@@ -688,7 +688,7 @@ Additional restore-path test: `npm run test:restore:docker`. Uses disposable Pos
 
 ## Reliability from 1.0.12
 
-Use Node.js LTS 22, 24 or 26 and a running Docker engine. Supabase CLI 2.122.1 is an exact package dependency, with npm-shrinkwrap.json locking distribution dependencies. The global CLI and npm latest do not determine backup compatibility. The v2 channel receives maintenance; no fixed LTS term is assumed. The first export may need to download the PostgreSQL image used by the CLI.
+Use Node.js LTS 22, 24 or 26 and a running Docker engine. Supabase CLI 2.122.1 is an exact package dependency, with locked runtime dependencies bundled and recorded in runtime-lock.json. The global CLI and npm latest do not determine backup compatibility. The v2 channel receives maintenance; no fixed LTS term is assumed. The first export may need to download the PostgreSQL image used by the CLI.
 
 From 1.0.16, distribution also bundles the locked JavaScript runtime tree. This preserves dependency versions when installing a local tarball and with npm 12, which no longer uses shrinkwrap. Native Supabase packages remain exact optional dependencies so npm selects the consumer's platform.
 
@@ -710,7 +710,7 @@ Opaque staging filenames prevent Windows object-name collisions and path constra
 
 ## Development and release packaging from 1.0.16
 
-The committed `package-lock.json` locks both development and runtime dependencies. Use `npm ci` in the checkout; ESLint and other development tools remain available there. The distributed package has no development dependencies or development lifecycle commands. Its `npm-shrinkwrap.json` contains only the production tree with the original versions and integrity hashes. Shared runtime packages are retained, even when development tools also use them.
+The committed `package-lock.json` locks both development and runtime dependencies. Use `npm ci` in the checkout; ESLint and other development tools remain available there. The distributed package has no development dependencies or development lifecycle commands. Its `runtime-lock.json` contains only the production tree with the original versions and integrity hashes. Shared runtime packages are retained, even when development tools also use them.
 
 Use this release workflow:
 

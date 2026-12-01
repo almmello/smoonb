@@ -688,7 +688,7 @@ Teste adicional do caminho real de restore: `npm run test:restore:docker`. Usa P
 
 ## Estabilidade a partir da 1.0.12
 
-Use Node.js LTS 22, 24 ou 26 e Docker ativo. O pacote inclui Supabase CLI 2.122.1 e npm-shrinkwrap.json; não utiliza o CLI global nem exige acompanhar latest. O canal v2 recebe manutenção, sem promessa de prazo LTS. Atualizações de ferramentas devem ser homologadas em uma nova versão do smoonb. A primeira exportação pode precisar baixar a imagem PostgreSQL usada pelo CLI; confira conectividade e espaço em disco.
+Use Node.js LTS 22, 24 ou 26 e Docker ativo. O pacote inclui Supabase CLI 2.122.1 e runtime-lock.json; não utiliza o CLI global nem exige acompanhar latest. O canal v2 recebe manutenção, sem promessa de prazo LTS. Atualizações de ferramentas devem ser homologadas em uma nova versão do smoonb. A primeira exportação pode precisar baixar a imagem PostgreSQL usada pelo CLI; confira conectividade e espaço em disco.
 
 Desde a 1.0.16, a distribuição também incorpora a árvore JavaScript de execução com as versões fixadas. Isso preserva as versões ao instalar um tarball local e no npm 12, que deixou de usar shrinkwrap. Os binários nativos do Supabase continuam como dependências opcionais com versões exatas, selecionadas conforme o sistema do consumidor.
 
@@ -714,7 +714,7 @@ Validação: `npm test` cobre paginação acima de 50 mil arquivos, subpastas, p
 
 ## Desenvolvimento e empacotamento a partir da 1.0.16
 
-O `package-lock.json` versionado mantém as dependências de desenvolvimento e execução fixadas. Use `npm ci` no repositório; ESLint e outras ferramentas continuam disponíveis para desenvolver. O pacote distribuído não contém dependências nem comandos de ciclo de vida de desenvolvimento. Seu `npm-shrinkwrap.json` contém somente a árvore de produção, com as versões e integridades originais. Dependências compartilhadas com ferramentas de desenvolvimento permanecem quando necessárias à execução.
+O `package-lock.json` versionado mantém as dependências de desenvolvimento e execução fixadas. Use `npm ci` no repositório; ESLint e outras ferramentas continuam disponíveis para desenvolver. O pacote distribuído não contém dependências nem comandos de ciclo de vida de desenvolvimento. Seu `runtime-lock.json` contém somente a árvore de produção, com as versões e integridades originais. Dependências compartilhadas com ferramentas de desenvolvimento permanecem quando necessárias à execução.
 
 Fluxo de preparação da versão:
 

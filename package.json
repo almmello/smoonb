@@ -71,6 +71,6 @@
     "LICENSE",
     "LICENSE.pt-BR.md",
     "CHANGELOG.md",
-    "npm-shrinkwrap.json"
+    "runtime-lock.json"
   ]
 }

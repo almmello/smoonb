@@ -112,11 +112,12 @@ async function packRelease({ root = path.resolve(__dirname, '..'), destination =
   const stage = await fs.mkdtemp(path.join(temporaryRoot, 'smoonb-release-'));
   try {
     for (const name of manifest.files) {
-      if (name === 'npm-shrinkwrap.json') continue;
+      if (name === 'runtime-lock.json') continue;
       await copyReleaseFile(root, stage, name);
     }
     await fs.writeFile(path.join(stage, 'package.json'), JSON.stringify(manifest, null, 2) + '\n');
-    await fs.writeFile(path.join(stage, 'npm-shrinkwrap.json'), JSON.stringify(lock, null, 2) + '\n');
+    // Audit inventory has a non-reserved name: npm 12 omits shrinkwrap from pack.
+    await fs.writeFile(path.join(stage, 'runtime-lock.json'), JSON.stringify(lock, null, 2) + '\n');
     await fs.writeFile(path.join(stage, 'package-lock.json'), JSON.stringify(lock, null, 2) + '\n');
     const installation = runNpm(['ci', '--omit=optional', '--ignore-scripts', '--no-audit', '--no-fund'], stage);
     if (installation.error || installation.status !== 0) throw Error('Locked production installation failed in release staging');

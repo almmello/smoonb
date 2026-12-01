@@ -153,8 +153,8 @@ const packageJson = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package
 const filesToPublish = packageJson.files || [];
 
 for (const filePattern of filesToPublish) {
-  if (filePattern === 'npm-shrinkwrap.json') {
-    console.log(chalk.green('✅ npm-shrinkwrap.json: gerado em staging a partir de package-lock.json por npm run pack:release'));
+  if (filePattern === 'runtime-lock.json') {
+    console.log(chalk.green('✅ runtime-lock.json: gerado em staging a partir de package-lock.json por npm run pack:release'));
     continue;
   }
   const filePath = path.join(process.cwd(), filePattern);
