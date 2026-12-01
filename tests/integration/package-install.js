@@ -13,15 +13,16 @@ function checkedNpm(args, cwd) {
   if (result.error || result.status !== 0) throw Error(`npm ${args[0]} failed (exit ${result.status}; ${result.error?.code || 'see isolated log'})`);
   return result;
 }
-async function install(spec, cwd, scripts) {
+async function install(spec, cwd, scripts, expectHooks = scripts) {
   const result = runNpm(['install', '--save-exact', '--no-audit', '--no-fund', '--foreground-scripts', `--ignore-scripts=${!scripts}`, spec], cwd);
   await fs.writeFile(path.join(cwd, 'install.log'), result.stdout + '\n' + result.stderr);
   if (result.error || result.status !== 0) throw Error(`Isolated install failed (exit ${result.status}); log: ${path.join(cwd, 'install.log')}`);
   assert.doesNotMatch(result.stderr, /ERESOLVE|EBADENGINE/);
-  if (scripts) {
+  if (expectHooks) {
     assert.match(result.stdout + result.stderr, /smoonb@[^\s]+ preinstall/);
     assert.match(result.stdout + result.stderr, /smoonb@[^\s]+ postinstall/);
   }
+  if (scripts && !expectHooks) assert.match(result.stderr, /install scripts blocked/);
 }
 async function inspect(cwd, expectedLock, version) {
   const installed = path.join(cwd, 'node_modules/smoonb');
@@ -74,18 +75,23 @@ async function inspect(cwd, expectedLock, version) {
     assert.ok(packed.files.some(f => f.startsWith('node_modules/yazl/')));
     assert.ok(packed.files.every(f => !f.startsWith('node_modules/eslint/')));
     assert.ok(packed.files.every(f => !/node_modules\/@supabase\/cli-/.test(f)), 'Do not bundle native binaries from the build host');
-    for (const scenario of ['clean', 'upgrade']) {
+    const npmMajor = Number(checkedNpm(['--version'], root).stdout.trim().split('.')[0]);
+    const scenarios = npmMajor >= 12 ? ['default-policy', 'clean', 'upgrade'] : ['clean', 'upgrade'];
+    for (const scenario of scenarios) {
       const consumer = path.join(fixture, scenario);
       await fs.mkdir(consumer);
-      await fs.writeFile(path.join(consumer, 'package.json'), JSON.stringify({ name: `smoonb-${scenario}-test`, version: '1.0.0', private: true }));
+      // npm 12 requires a reviewed, version-scoped allowScripts entry even when
+      // ignore-scripts=false. This permission exists only in this temp fixture.
+      const allowScripts = scenario === 'default-policy' ? {} : { [`smoonb@${packed.version}`]: true };
+      await fs.writeFile(path.join(consumer, 'package.json'), JSON.stringify({ name: `smoonb-${scenario}-test`, version: '1.0.0', private: true, allowScripts }));
       if (scenario === 'upgrade') {
         console.log('Reproducing published 1.0.15 before upgrade...');
         await install('smoonb@1.0.15', consumer, false);
         const baselineDevToolsPresent = await fs.stat(path.join(consumer, 'node_modules/smoonb/node_modules/eslint/package.json')).then(() => true, () => false);
         console.log(JSON.stringify({ baselineVersion:'1.0.15', baselineDevToolsPresent }));
       }
-      console.log(`Installing packed release (${scenario}, lifecycle scripts enabled)...`);
-      await install(packed.artifact, consumer, true);
+      console.log(`Installing packed release (${scenario}, ignore-scripts=false)...`);
+      await install(packed.artifact, consumer, true, scenario !== 'default-policy');
       const result = await inspect(consumer, expectedLock, packed.version);
       console.log(JSON.stringify({ scenario, ...result }));
       // Check npm ci is also reproducible in the consuming project.
