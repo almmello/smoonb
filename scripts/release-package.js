@@ -23,6 +23,14 @@ function resolveLocked(packages, from, name) {
   }
 }
 
+function parsePackOutput(text, name) {
+  const value = JSON.parse(text);
+  // npm 11 returns an array; npm 12 keys the result by package name.
+  const packed = Array.isArray(value) ? (value.length === 1 ? value[0] : null) : value[name];
+  if (!packed || packed.name !== name || !Array.isArray(packed.files) || typeof packed.filename !== 'string') throw Error('Unexpected npm pack JSON format');
+  return packed;
+}
+
 function productionLock(source, manifest) {
   if (source.lockfileVersion !== 3 || !source.packages?.['']) throw Error('Expected a complete npm lockfile v3');
   const root = source.packages[''];
@@ -119,7 +127,7 @@ async function packRelease({ root = path.resolve(__dirname, '..'), destination =
     }
     const result = runNpm(['pack', '--json', '--pack-destination', stage], stage);
     if (result.error || result.status !== 0) throw Error('npm pack failed in the isolated release directory');
-    const [packed] = JSON.parse(result.stdout);
+    const packed = parsePackOutput(result.stdout, manifest.name);
     if (packed.filename !== `${manifest.name}-${manifest.version}.tgz`) throw Error('Unexpected package filename');
     await fs.mkdir(destination, { recursive: true });
     const artifact = path.join(destination, packed.filename);
@@ -128,4 +136,4 @@ async function packRelease({ root = path.resolve(__dirname, '..'), destination =
   } finally { await removeFixture(stage, temporaryRoot); }
 }
 if (require.main === module) packRelease().then(({files, ...result}) => console.log(JSON.stringify({...result, fileCount: files.length}, null, 2))).catch(error => { console.error(error.message); process.exitCode = 1; });
-module.exports = { productionManifest, productionLock, packRelease, runNpm, removeFixture, resolveLocked };
+module.exports = { productionManifest, productionLock, packRelease, runNpm, removeFixture, resolveLocked, parsePackOutput };

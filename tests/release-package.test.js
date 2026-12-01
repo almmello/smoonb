@@ -3,9 +3,17 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { productionManifest, productionLock } = require('../scripts/release-package');
+const { productionManifest, productionLock, parsePackOutput } = require('../scripts/release-package');
 const source = require('../package.json');
 const fullLock = require('../package-lock.json');
+
+test('pack output supports npm 11 arrays and npm 12 named objects, rejecting ambiguous output', () => {
+  const packed = {name:'smoonb',filename:'smoonb-1.0.16.tgz',files:[]};
+  assert.deepEqual(parsePackOutput(JSON.stringify([packed]),'smoonb'),packed);
+  assert.deepEqual(parsePackOutput(JSON.stringify({smoonb:packed}),'smoonb'),packed);
+  assert.throws(()=>parsePackOutput(JSON.stringify([packed,packed]),'smoonb'),/Unexpected/);
+  assert.throws(()=>parsePackOutput('{}','smoonb'),/Unexpected/);
+});
 
 test('release keeps installation hooks but removes development tooling and lifecycle commands', () => {
   const before = JSON.stringify(source);
