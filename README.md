@@ -729,4 +729,6 @@ npm publish ./smoonb-1.0.16.tgz
 
 `test:package` installs that tarball as a dependency in temporary consumer projects with lifecycle scripts enabled, checks `npm ls --all`, validates package versions against the production lock, loads backup/Storage/restore modules, runs `smoonb --version`, and runs the pinned Supabase CLI with an empty PATH. It also checks consumer `npm ci` and upgrading from 1.0.15. The integration needs registry access and the platform binary; it never connects to a Supabase project. CI tests Windows/Linux, Node 22/24/26, npm 11.3.0 and npm 12.2.3. The npm 12 tests use a compatible Node version; this does not change the user's global Node/npm installation.
 
+npm 12 blocks dependency installation scripts by default. The integration checks that installation policy too, then explicitly permits only the tested smoonb version in temporary fixtures to verify the hooks. It never changes the user's script policy. Runtime modules and the packaged Supabase CLI work under both policies; the blocked hooks only affect the installation message and global-install guard.
+
 This release does not resolve unrelated peer conflicts or engine requirements in a consumer project. Update with `npm install --save-exact smoonb@1.0.16`; manage the application's Node, ESLint and Next.js requirements separately.

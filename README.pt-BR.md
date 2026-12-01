@@ -733,4 +733,6 @@ npm publish ./smoonb-1.0.16.tgz
 
 `test:package` instala esse tarball como dependência em projetos consumidores temporários, com scripts habilitados; confere `npm ls --all` e versões contra o lock de produção; carrega os módulos de backup, Storage e restore; executa `smoonb --version` e o CLI Supabase fixado com PATH vazio. Também verifica `npm ci` no consumidor e a atualização da 1.0.15. Precisa de acesso ao registro npm e ao binário da plataforma, mas não conecta a projetos Supabase. O CI cobre Windows/Linux, Node 22/24/26, npm 11.3.0 e npm 12.2.3. O teste do npm 12 usa Node compatível; nenhuma instalação global do usuário é alterada.
 
+O npm 12 bloqueia scripts de instalação de dependências por padrão. A integração testa também essa política e permite explicitamente somente a versão testada do smoonb nos projetos temporários para verificar os hooks. Não altera a política de scripts do usuário. Os módulos de execução e o CLI Supabase incluído funcionam nas duas condições; os hooks bloqueados afetam somente a mensagem de instalação e a proteção contra instalação global.
+
 Esta versão não corrige conflitos de peers ou requisitos de Node do projeto consumidor. Atualize com `npm install --save-exact smoonb@1.0.16` e trate separadamente os requisitos de Node, ESLint e Next.js da aplicação.
