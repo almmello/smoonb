@@ -690,9 +690,11 @@ Teste adicional do caminho real de restore: `npm run test:restore:docker`. Usa P
 
 Use Node.js LTS 22, 24 ou 26 e Docker ativo. O pacote inclui Supabase CLI 2.122.1 e npm-shrinkwrap.json; não utiliza o CLI global nem exige acompanhar latest. O canal v2 recebe manutenção, sem promessa de prazo LTS. Atualizações de ferramentas devem ser homologadas em uma nova versão do smoonb. A primeira exportação pode precisar baixar a imagem PostgreSQL usada pelo CLI; confira conectividade e espaço em disco.
 
+Desde a 1.0.16, a distribuição também incorpora a árvore JavaScript de execução com as versões fixadas. Isso preserva as versões ao instalar um tarball local e no npm 12, que deixou de usar shrinkwrap. Os binários nativos do Supabase continuam como dependências opcionais com versões exatas, selecionadas conforme o sistema do consumidor.
+
 O backup usa diretórios temporários para SQL, roles, Functions e migrations, preserva os arquivos do projeto e retorna código 1/status incomplete quando um componente solicitado falha. Os arquivos concluídos ficam disponíveis, mas o conjunto não deve ser tratado como completo. Desde a 1.0.14, cada valor confirmado é salvo imediatamente em `.env.local`, antes da exportação, para não ser perdido em falhas ou cancelamentos. As demais configurações são preservadas. O backup guarda o arquivo anterior ao mapeamento em `env/.env.local.before` e a configuração usada em `env/.env.local`. A licença digitada também é salva antes da validação.
 
-Após publicação, no Sicoop execute `npm install --save-exact smoonb@1.0.15`, confira `npx smoonb --version` e execute um novo backup. A versão 0.0.60 não consulta o validador e não pode ser bloqueada remotamente. Não reutilize um backup incompleto como se fosse completo.
+Após publicação, no Sicoop execute `npm install --save-exact smoonb@1.0.16`, confira `npx smoonb --version` e execute um novo backup. A versão 0.0.60 não consulta o validador e não pode ser bloqueada remotamente. Não reutilize um backup incompleto como se fosse completo.
 
 Na 1.0.13, bancos sem histórico de migrations concluem essa etapa com zero arquivos. Falhas reais de conexão/permissão continuam produzindo backup incompleto, sempre com resumo de todas as etapas.
 
@@ -709,3 +711,26 @@ Evite alterações no projeto durante um backup destinado à restauração consi
 Os temporários usam nomes opacos em `storage_temp`; o campo `stagedFile` do relatório associa cada um ao caminho original. O ZIP conserva os nomes e a estrutura usados pela restauração. Em falha, temporários e arquivos concluídos são preservados automaticamente. Erros de criação do ZIP preservam também o arquivo `.part`, que não deve ser tratado como ZIP concluído. Não apague esses arquivos antes de analisar o relatório.
 
 Validação: `npm test` cobre paginação acima de 50 mil arquivos, subpastas, páginas exatas/vazias, mudanças, permissões, tentativas e falhas parciais. `npm run test:storage:scale` usa HTTP local com 64 MiB e ZIP64 de 65.537 entradas, conferido com o leitor usado no restore. Esses testes não transferem dados de clientes. A restauração ainda usa um leitor que carrega o ZIP em memória; este release melhora a escala do backup, mas não homologa restaurações de arquivos multi-GiB nem um limite universal de capacidade.
+
+## Desenvolvimento e empacotamento a partir da 1.0.16
+
+O `package-lock.json` versionado mantém as dependências de desenvolvimento e execução fixadas. Use `npm ci` no repositório; ESLint e outras ferramentas continuam disponíveis para desenvolver. O pacote distribuído não contém dependências nem comandos de ciclo de vida de desenvolvimento. Seu `npm-shrinkwrap.json` contém somente a árvore de produção, com as versões e integridades originais. Dependências compartilhadas com ferramentas de desenvolvimento permanecem quando necessárias à execução.
+
+Fluxo de preparação da versão:
+
+```sh
+npm ci
+npm test
+npm run lint
+npm run build
+npm run test:package
+npm run pack:release
+# Após conferir os testes e o artefato, publique manualmente:
+npm publish ./smoonb-1.0.16.tgz
+```
+
+`pack:release` cria uma pasta temporária, instala apenas os módulos portáteis de produção com versões fixadas e scripts desativados, e executa `npm pack` nessa pasta. Os hooks necessários à instalação permanecem no pacote final. Os binários opcionais nativos ficam fora do bundle e têm versões exatas para instalação no sistema de destino. O empacotamento não reescreve nem limpa o lock ou node_modules do repositório. `npm pack` ou `npm publish` diretamente no checkout é recusado para evitar uma distribuição sem essa preparação; publique o tarball gerado.
+
+`test:package` instala esse tarball como dependência em projetos consumidores temporários, com scripts habilitados; confere `npm ls --all` e versões contra o lock de produção; carrega os módulos de backup, Storage e restore; executa `smoonb --version` e o CLI Supabase fixado com PATH vazio. Também verifica `npm ci` no consumidor e a atualização da 1.0.15. Precisa de acesso ao registro npm e ao binário da plataforma, mas não conecta a projetos Supabase. O CI cobre Windows/Linux, Node 22/24/26, npm 11.3.0 e npm 12.2.3. O teste do npm 12 usa Node compatível; nenhuma instalação global do usuário é alterada.
+
+Esta versão não corrige conflitos de peers ou requisitos de Node do projeto consumidor. Atualize com `npm install --save-exact smoonb@1.0.16` e trate separadamente os requisitos de Node, ESLint e Next.js da aplicação.

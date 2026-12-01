@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.16] - 2026-12-01
+
+### Fixed
+- Stop shipping the development shrinkwrap: npm 11 installed its 81 development-only packages as extraneous dependencies in consumer projects.
+- Build the release in an isolated directory from a production-only lock projection. Preserve locked versions and integrity; retain shared production dependencies and exclude all development-only nodes.
+- Bundle the locked JavaScript runtime tree so local tarball installation and npm 12 (which no longer honors shrinkwrap) cannot silently resolve newer transitive versions. Keep exact Supabase 2.122.1 platform binaries as optional dependencies selected on the consumer's OS; do not bundle the build machine's native binary.
+
+### Changed
+- Keep the complete development lock as package-lock.json. Generate npm-shrinkwrap.json only for distribution, alongside the portable runtime bundle. ESLint remains available in the development checkout.
+- Use npm run pack:release to call npm pack in isolated staging. Reject direct checkout packing/publishing; publish the verified tarball manually. Packaging never swaps or prunes the checkout's lock or node_modules.
+- Add real tarball installation tests with lifecycle scripts enabled: clean installation, npm ci replay, upgrade from published 1.0.15, dependency-tree validation, CLI versions, Storage loading and pinned Supabase resolution without PATH. CI covers npm 11.3.0 and 12.2.3 on Windows/Linux.
+
 ## [1.0.15] - 2026-12-01
 
 ### Fixed
