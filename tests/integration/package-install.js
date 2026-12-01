@@ -80,9 +80,9 @@ async function inspect(cwd, expectedLock, version) {
     for (const scenario of scenarios) {
       const consumer = path.join(fixture, scenario);
       await fs.mkdir(consumer);
-      // npm 12 requires a reviewed, version-scoped allowScripts entry even when
-      // ignore-scripts=false. This permission exists only in this temp fixture.
-      const allowScripts = scenario === 'default-policy' ? {} : { [`smoonb@${packed.version}`]: true };
+      // npm 12 matches local tarball permissions by exact source path, not by
+      // the name/version inside it. Permission exists only in this temp fixture.
+      const allowScripts = scenario === 'default-policy' ? {} : { [`file:${packed.artifact.replace(/\\/g, '/')}`]: true };
       await fs.writeFile(path.join(consumer, 'package.json'), JSON.stringify({ name: `smoonb-${scenario}-test`, version: '1.0.0', private: true, allowScripts }));
       if (scenario === 'upgrade') {
         console.log('Reproducing published 1.0.15 before upgrade...');
