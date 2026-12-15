@@ -24,6 +24,8 @@ async function runRestore(
     processDir,
     postgresMajor,
     remapUrls = true,
+    realtimeLimits,
+    requireEmptyTarget = false,
   },
   implementations = steps,
   { prepareAuthConfig = prepareAuth } = {},
@@ -39,6 +41,8 @@ async function runRestore(
     targetProjectId: targetProject.targetProjectId,
     postgresMajor,
     remapUrls,
+    realtimeLimits,
+    requireEmptyTarget,
   };
   const report = {
     process: 'restore',

@@ -7,6 +7,8 @@ module.exports = async ({ projectId, accessToken, backupDir }) => {
       { targetProjectId: projectId, targetAccessToken: accessToken },
       'config/realtime',
     );
+    if (!settings || typeof settings !== 'object' || Array.isArray(settings) || !Object.keys(settings).length)
+      return { success:false };
     const captured_at = new Date().toISOString();
     await fs.writeFile(
       path.join(backupDir, 'realtime-settings.json'),

@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.0] - 2026-12-15
+
+- Add explicit non-interactive backup, restore and read-only check with versioned configuration, bilingual examples, JSON reports and documented exit codes.
+- Use remote components and environment credentials only in automation. Exclude local environment files, isolate terminal diagnostics and limit subprocess environments. Pass the database password outside Supabase CLI arguments.
+- Verify automation backups against streaming SHA-256 inventories before restoring. Require an explicit different target, check destination state and resolve SMTP input before changes. Keep strict Realtime verification unless capacity-only exceptions are selected explicitly.
+- Keep the existing interactive flow, pinned CLI, portable package and Storage scale tests. Machine-bound licensing still requires persistent hosts. No hosted workflow or storage service is included.
+
 ## [1.0.16] - 2026-12-01
 
 ### Fixed

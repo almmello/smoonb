@@ -1,0 +1,65 @@
+# Non-interactive operation · 1.1.0
+
+Run on a persistent licensed machine. Read the [terms](../../LICENSE) before accepting them. Each backup/restore uses the normal license check, which can bind the installation and count against usage. Do not use a personal machine key on an ephemeral hosted runner. No automation license or GitHub integration is enabled by this release.
+
+## First backup
+
+Set the environment for the **source** in a secret manager or trusted shell. Start from [the English example](en.json) and copy it as smoonb.config.json, updating its optional $schema reference to ./node_modules/smoonb/src/automation/schema.json. Omit --config entirely for built-in defaults. The CLI does not auto-load project files.
+
+```sh
+npm install --save-exact smoonb@1.1.0
+npx smoonb check --non-interactive --config smoonb.config.json
+npx smoonb backup --non-interactive --accept-terms --config smoonb.config.json
+```
+
+The read-only check performs no license request or remote writes. It checks the Node major, bundled CLI version and Docker Engine when needed, available bytes and output access, selected API reads and PostgreSQL version/access in a read-only transaction. Docker may pull a missing client image. Read probes cannot establish all write permissions, delivery of email, quota availability or that disk space will suffice. Actual operations repeat preflight before authorization. Use Node LTS 22, 24 or 26. The CLI is pinned at 2.122.1. Docker is needed for SQL. Network access must allow the chosen services.
+
+## Restore
+
+Use a separate environment with **destination** credentials only. Supply the exact backupId returned by backup, its parent as the output directory, and the new project reference twice (environment and confirmation). Substitute both placeholders before running. Never restore untrusted archives. SHA-256 detects changes relative to the manifest, it does not authenticate whoever wrote it.
+
+```sh
+npx smoonb check --non-interactive --operation restore --config smoonb.config.json --backup-id <backupId> --confirm-target <destination-ref>
+npx smoonb restore --non-interactive --accept-terms --config smoonb.config.json --backup-id <backupId> --confirm-target <destination-ref>
+```
+
+Automatic restore accepts completed inventory-bearing automation backups only. Use the interactive workflow for legacy archives. Keep the backup immutable. An empty source with no restorable application schema may still require manual setup. A database restore checks for existing application objects, Auth users and Storage data. Functions and Storage require empty selected destinations. Targeted settings changes can update an existing destination. An output-directory lock limits concurrent local restores for the same target. Serialize jobs across hosts yourself.
+
+A restore is not one cross-service transaction. Review restore-*/report.json and the returned component results. If Auth succeeded and Realtime failed, disable every other restore.components flag and run check then restore again for Realtime only. Never replay completed database writes. For a partially uploaded bucket, partially deployed Functions or uncertain state, use a fresh project and a verified complete backup. Investigate an abandoned lock after interruption before removing it.
+
+## Configuration and secrets
+
+[Schema](../../src/automation/schema.json) · [Complete example](en.json). JSON, configVersion 1 required when supplied. Unknown keys and invalid types fail. Explicit --report and --output-dir override SMOONB_REPORT and SMOONB_OUTPUT_DIR, then output.report and output.directory, then json and ./backups. Paths are relative to the process working directory. Language is en (default) or pt-BR for human summaries. JSON uses stable codes.
+
+All remote backup switches default to true. databaseSeparated covers schema, data and roles. Storage requires database for inventory. Migrations and custom roles are auxiliary exports, not independent restore steps. Database also includes managed Auth rows and Storage metadata. Selecting Auth settings separately does not import users. localEnvironment and supabaseTemp are false only. No .env files are mapped, copied or written. No automated telemetry. Secrets must never appear in config or CLI options.
+
+| Environment name | When required |
+|---|---|
+| SMOONB_LICENSE_KEY | Backup and restore only |
+| SUPABASE_PROJECT_ID | Always, 20 lowercase alphanumeric characters |
+| SUPABASE_DB_URL, SUPABASE_POSTGRES_MAJOR | SQL or Storage. Hosted direct or shared session pooler on 5432, database postgres, percent-encoded password, SSL required. Use matching major 15, 16 or 17. |
+| SUPABASE_ACCESS_TOKEN | Auth, Realtime, Functions or Storage backup |
+| SUPABASE_SERVICE_ROLE_KEY | Storage only |
+| NEXT_PUBLIC_SUPABASE_URL | Optional for Storage, derived from and checked against the project ref |
+| SUPABASE_SMTP_PASSWORD | Auth restore/check when the backup requires custom SMTP |
+
+No anonymous key is required. Store credentials for a single operation per process. Protect output as sensitive data including SQL, user records, object names and function code. There is no built-in encryption or upload in 1.1.0.
+
+All six restore.components switches default to true. Set unneeded switches to false, including absent components. remapServiceUrls defaults to true. requireEmptyTarget and rejectIncompleteBackup cannot be disabled. realtimeLimits defaults to strict. keep-destination accepts only recognized positive capacity limits after a second verification. Security and functional differences always fail. SMTP acceptance does not verify email delivery.
+
+## Results and limits
+
+stdout is one JSON document by default. Use --report text for a human summary. Redirect JSON outside the backup directory. reportVersion 1 includes operation, version, durationSeconds, components, warnings, errors, status and exitCode. Capture backupId or restoreId when present. Status can be success, success_with_warnings, incomplete or failed. Licensing is skipped by check, never by backup/restore.
+
+| Exit | Meaning |
+|---|---|
+| 0 | Success, inspect warnings |
+| 1 | Incomplete operation, inspect component results and preserved files |
+| 2 | CLI, configuration, prerequisites or credentials missing |
+| 3 | License denied |
+| 4 | Connectivity, access probe or licensing service failure |
+| 5 | Backup missing, corrupt, incomplete or unsupported |
+| 6 | Target, version or protection check failed |
+| 7 | Unexpected internal failure |
+
+Storage backup streams files and ZIP64, with metadata proportional to object count. Allow space for downloads plus ZIP, SQL and temporary files. Database and Storage are not an atomic snapshot. Restore still loads the dump and ZIP into memory. Multi-GiB restores have not been certified. [Roadmap](roadmap.md).

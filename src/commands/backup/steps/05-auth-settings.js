@@ -14,6 +14,8 @@ module.exports = async ({ projectId, accessToken, backupDir }) => {
     
     // Usar fetch direto para Management API com Personal Access Token
     const authResponse = await fetch(`https://api.supabase.com/v1/projects/${projectId}/config/auth`, {
+      signal: AbortSignal.timeout(60000),
+      redirect: 'error',
       headers: { 
         'Authorization': `Bearer ${accessToken}`,
         'Content-Type': 'application/json'
@@ -26,6 +28,8 @@ module.exports = async ({ projectId, accessToken, backupDir }) => {
     }
 
     const authSettings = await authResponse.json();
+    if (!authSettings || typeof authSettings !== 'object' || Array.isArray(authSettings) || !Object.keys(authSettings).length)
+      return { success:false };
     
     const snapshot = authSnapshot(authSettings);
     // Never store the opaque SMTP readback as a recoverable password.

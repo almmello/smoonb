@@ -2,7 +2,8 @@
 .cursor/
 
 # Documentação
-docs/   
+docs/*
+!docs/automation/
 
 # Backup files
 backups/

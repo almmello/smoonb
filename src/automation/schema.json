@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "smoonb automation v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "configVersion": {
+      "const": 1,
+      "default": 1
+    },
+    "language": {
+      "enum": [
+        "en",
+        "pt-BR"
+      ],
+      "default": "en"
+    },
+    "backup": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "database": {
+          "type": "boolean",
+          "default": true
+        },
+        "databaseSeparated": {
+          "type": "boolean",
+          "default": true
+        },
+        "databaseSettings": {
+          "type": "boolean",
+          "default": true
+        },
+        "customRoles": {
+          "type": "boolean",
+          "default": true
+        },
+        "edgeFunctions": {
+          "type": "boolean",
+          "default": true
+        },
+        "migrations": {
+          "type": "boolean",
+          "default": true
+        },
+        "storage": {
+          "type": "boolean",
+          "default": true
+        },
+        "auth": {
+          "type": "boolean",
+          "default": true
+        },
+        "realtime": {
+          "type": "boolean",
+          "default": true
+        },
+        "localEnvironment": {
+          "const": false,
+          "default": false
+        },
+        "supabaseTemp": {
+          "const": false,
+          "default": false
+        }
+      },
+      "if": {
+        "properties": {
+          "database": {
+            "const": false
+          }
+        },
+        "required": [
+          "database"
+        ]
+      },
+      "then": {
+        "required": [
+          "storage"
+        ],
+        "properties": {
+          "storage": {
+            "const": false
+          }
+        }
+      }
+    },
+    "restore": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "components": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "database": {
+              "type": "boolean",
+              "default": true
+            },
+            "edgeFunctions": {
+              "type": "boolean",
+              "default": true
+            },
+            "authSettings": {
+              "type": "boolean",
+              "default": true
+            },
+            "storage": {
+              "type": "boolean",
+              "default": true
+            },
+            "databaseSettings": {
+              "type": "boolean",
+              "default": true
+            },
+            "realtimeSettings": {
+              "type": "boolean",
+              "default": true
+            }
+          }
+        },
+        "remapServiceUrls": {
+          "type": "boolean",
+          "default": true
+        },
+        "realtimeLimits": {
+          "enum": [
+            "strict",
+            "keep-destination"
+          ],
+          "default": "strict"
+        },
+        "requireEmptyTarget": {
+          "const": true,
+          "default": true
+        },
+        "rejectIncompleteBackup": {
+          "const": true,
+          "default": true
+        }
+      }
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "directory": {
+          "type": "string",
+          "minLength": 1,
+          "default": "./backups"
+        },
+        "report": {
+          "enum": [
+            "json",
+            "text"
+          ],
+          "default": "json"
+        }
+      }
+    }
+  },
+  "required": [
+    "configVersion"
+  ]
+}

@@ -48,6 +48,14 @@ async function inspect(cwd, expectedLock, version) {
   for (const file of ['./src/commands/backup/index.js', './src/commands/backup/storage-export.js', './src/commands/backup/steps/07-storage.js', './src/commands/restore/index.js']) assert.ok(fromPackage(file));
   const cli = spawnSync(process.execPath, [path.join(installed, 'bin/smoonb.js'), '--version'], { cwd, encoding: 'utf8', shell: false, windowsHide: true });
   assert.equal(cli.status, 0); assert.equal(cli.stdout.trim(), version);
+  const check = spawnSync(process.execPath, [path.join(installed,'bin/smoonb.js'), 'check', '--non-interactive',
+    '--config',path.join(installed,'docs/automation/en.json')], {
+    cwd,encoding:'utf8',windowsHide:true,stdio:['ignore','pipe','pipe'],timeout:60000,
+    env:{...process.env, SUPABASE_PROJECT_ID:'',SUPABASE_DB_URL:'',SUPABASE_ACCESS_TOKEN:''},
+  });
+  assert.equal(check.status,2);
+  assert.equal(JSON.parse(check.stdout).errors[0].code,'MISSING_ENV');
+  assert.equal(check.stderr,'');
   const supabasePkg = fromPackage('supabase/package.json');
   assert.equal(supabasePkg.version, '2.122.1');
   const { runSupabase } = fromPackage('./src/utils/supabaseCli');
@@ -85,10 +93,11 @@ async function inspect(cwd, expectedLock, version) {
       const allowScripts = scenario === 'default-policy' ? {} : { [`file:${packed.artifact.replace(/\\/g, '/')}`]: true };
       await fs.writeFile(path.join(consumer, 'package.json'), JSON.stringify({ name: `smoonb-${scenario}-test`, version: '1.0.0', private: true, allowScripts }));
       if (scenario === 'upgrade') {
-        console.log('Reproducing published 1.0.15 before upgrade...');
-        await install('smoonb@1.0.15', consumer, false);
+        console.log('Installing published 1.0.16 before upgrade...');
+        await install('smoonb@1.0.16', consumer, false);
         const baselineDevToolsPresent = await fs.stat(path.join(consumer, 'node_modules/smoonb/node_modules/eslint/package.json')).then(() => true, () => false);
-        console.log(JSON.stringify({ baselineVersion:'1.0.15', baselineDevToolsPresent }));
+        assert.equal(baselineDevToolsPresent,false);
+        console.log(JSON.stringify({ baselineVersion:'1.0.16', baselineDevToolsPresent }));
       }
       console.log(`Installing packed release (${scenario}, ignore-scripts=false)...`);
       await install(packed.artifact, consumer, true, scenario !== 'default-policy');

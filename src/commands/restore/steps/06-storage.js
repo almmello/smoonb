@@ -53,6 +53,7 @@ module.exports = async ({
   backupFilePath,
   targetProject,
   remapUrls = true,
+  requireEmptyTarget = false,
   postgresMajor = 17,
 }) => {
   const plan = storagePlan(backupPath, backupFilePath);
@@ -62,7 +63,9 @@ module.exports = async ({
     { auth: { persistSession: false, autoRefreshToken: false } },
   );
   const { data: existing, error } = await client.storage.listBuckets();
-  if (error) throw new Error('Cannot inspect destination Storage buckets');
+  if (error || !Array.isArray(existing)) throw new Error('Cannot inspect destination Storage buckets');
+  if (requireEmptyTarget && existing.length)
+    throw new Error('Storage changed since preflight. Refusing to overwrite buckets.');
   for (const b of plan.buckets) {
     const options = {
       public: b.public === 't',
@@ -112,11 +115,12 @@ module.exports = async ({
         signal: AbortSignal.timeout(180000),
         headers: {
           ...headers,
-          'x-upsert': 'true',
+          'x-upsert': requireEmptyTarget ? 'false' : 'true',
           'content-type': metadata.mimetype || 'application/octet-stream',
           'cache-control': metadata.cacheControl || 'max-age=3600',
         },
         body: bytes,
+        redirect: 'error',
       },
     );
     if (!response.ok)
@@ -125,7 +129,7 @@ module.exports = async ({
       );
     const downloaded = await fetch(
       `${targetProject.targetUrl}/storage/v1/object/authenticated/${objectPath}`,
-      { headers, signal: AbortSignal.timeout(180000) },
+      { headers, signal: AbortSignal.timeout(180000), redirect: 'error' },
     );
     if (
       !downloaded.ok ||

@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs').promises;
 const readline = require('readline');
 const { spawn } = require('child_process');
+const { childEnv } = require('../../../utils/childEnv');
 const { t } = require('../../../i18n');
 const { parseDatabaseUrl } = require('../utils');
 
@@ -43,17 +44,17 @@ async function exists(filePath) {
  * Estima tamanho total do cluster (soma dos bancos) via SQL. Timeout 10s; falha = null (fallback sem estimativa).
  * @returns {Promise<number|null>} bytes ou null
  */
-async function estimateClusterBytes({ postgresImage, username, password, host, port }) {
+async function estimateClusterBytes({ postgresImage, username, password, host, port, sslmode }) {
   const query = "SELECT COALESCE(sum(pg_database_size(datname)),0) FROM pg_database WHERE datistemplate = false;";
   const args = [
     'run', '--rm', '--network', 'host',
-    '-e', 'PGPASSWORD',
+    '-e', 'PGPASSWORD', '-e', 'PGSSLMODE',
     postgresImage, 'psql',
     '-h', host, '-p', port, '-U', username, '-d', 'postgres',
     '-t', '-A', '-c', query
   ];
   return new Promise((resolve) => {
-    const proc = spawn('docker', args, { env: { ...process.env, PGPASSWORD: password }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const proc = spawn('docker', args, { env: childEnv(process.env,{ PGPASSWORD: password, PGSSLMODE: sslmode }), stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let done = false;
     const timeout = setTimeout(() => {
@@ -133,6 +134,7 @@ module.exports = async ({ databaseUrl, backupDir, postgresMajor: contextMajor })
       throw new Error(getT('error.databaseUrlInvalidSimple'));
     }
     const { username, password, host, port } = parsed;
+    const sslmode = new URL(databaseUrl).searchParams.get('sslmode') || 'prefer';
 
     console.log(chalk.white(`   - ${getT('backup.steps.database.postgresImage', { image: postgresImage, major: postgresMajor })}`));
 
@@ -151,7 +153,7 @@ module.exports = async ({ databaseUrl, backupDir, postgresMajor: contextMajor })
     // Estimativa opcional: tamanho do cluster * fator (dump lógico costuma ser maior). Falha = sem %/ETA.
     let expectedBytes = null;
     try {
-      const clusterBytes = await estimateClusterBytes({ postgresImage, username, password, host, port });
+      const clusterBytes = await estimateClusterBytes({ postgresImage, username, password, host, port, sslmode });
       if (clusterBytes != null && clusterBytes > 0) {
         const factor = parseFloat(process.env.SMOONB_DUMP_SIZE_FACTOR || '', 10) || DUMP_SIZE_FACTOR_DEFAULT;
         expectedBytes = Math.floor(clusterBytes * factor);
@@ -163,7 +165,7 @@ module.exports = async ({ databaseUrl, backupDir, postgresMajor: contextMajor })
     const dockerArgs = [
       'run', '--rm', '--network', 'host',
       '-v', `${backupDirAbs}:/host`,
-      '-e', 'PGPASSWORD',
+      '-e', 'PGPASSWORD', '-e', 'PGSSLMODE', '-e', 'PGCONNECT_TIMEOUT=20',
       postgresImage, 'pg_dumpall',
       '-h', host,
       '-p', port,
@@ -183,7 +185,7 @@ module.exports = async ({ databaseUrl, backupDir, postgresMajor: contextMajor })
     let lastProgressLine = '';
 
     const runDump = () => new Promise((resolve, reject) => {
-      const proc = spawn('docker', dockerArgs, { env: { ...process.env, PGPASSWORD: password }, stdio: ['ignore', 'pipe', 'pipe'] });
+      const proc = spawn('docker', dockerArgs, { env: childEnv(process.env,{ PGPASSWORD: password, PGSSLMODE: sslmode }), stdio: ['ignore', 'pipe', 'pipe'] });
 
       proc.stderr.on('data', (chunk) => {
         void chunk;
@@ -300,7 +302,7 @@ module.exports = async ({ databaseUrl, backupDir, postgresMajor: contextMajor })
     const gzipOutputPath = path.join(backupDirAbs, finalFileName);
 
     const runGzip = () => new Promise((resolve, reject) => {
-      const proc = spawn('docker', gzipArgs, { stdio: ['ignore', 'pipe', 'pipe'] });
+      const proc = spawn('docker', gzipArgs, { env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
 
       proc.stderr.on('data', (chunk) => void chunk);
 

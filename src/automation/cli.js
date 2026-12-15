@@ -1,0 +1,37 @@
+const {Worker,isMainThread,parentPort,workerData} = require('node:worker_threads');
+
+// Keep progress, terminal control sequences and raw errors from legacy steps
+// off both automation streams. Only the structured result crosses this boundary.
+function render({report,format,language}) {
+  if (format !== 'text') return JSON.stringify(report);
+  const pt = language === 'pt-BR';
+  const messages = pt
+    ? ['Concluído','Execução incompleta. Confira os componentes.','Confira os parâmetros e variáveis.',
+      'Licença recusada.','Confira conexão, credenciais e permissões.','Backup inválido ou sem integridade verificável.',
+      'Operação bloqueada por proteção. Confira o destino.','Erro inesperado.']
+    : ['Completed','Incomplete operation. Check the components.','Check arguments and environment variables.',
+      'License denied.','Check connectivity, credentials and permissions.','Backup invalid or missing integrity information.',
+      'Operation blocked. Verify destination.','Unexpected error.'];
+  return [report.operation+' — '+messages[report.exitCode],report.backupId,report.restoreId,
+    ...Object.entries(report.components).map(([k,v])=>k+' — '+v.status),
+    ...report.warnings,...report.errors.map(e=>[e.code,...e.fields].join(' '))].filter(Boolean).join('\n');
+}
+function main(argv) {
+  const worker = new Worker(module.filename,{workerData:argv,stdin:true,stdout:true,stderr:true});
+  worker.stdin.end();
+  worker.stdout.resume();
+  worker.stderr.resume();
+  let result;
+  worker.on('message',value=>{ result = value; });
+  worker.on('error',()=>{ result = undefined; });
+  worker.on('exit',code=>{
+    if (!result || code) result = {report:{reportVersion:1,operation:argv[0],version:require('../../package.json').version,
+      exitCode:7,status:'failed',components:{},warnings:[],errors:[{code:'WORKER_FAILED',fields:[]}],durationSeconds:0}};
+    process.exitCode = result.report.exitCode;
+    process.stdout.write(render(result)+'\n');
+  });
+}
+if (!isMainThread && require.main === module) {
+  require('./execute').execute(workerData).then(result=>parentPort.postMessage(result));
+}
+module.exports = {main,render};

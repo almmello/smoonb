@@ -1,0 +1,36 @@
+{
+  "$schema": "../../src/automation/schema.json",
+  "configVersion": 1,
+  "language": "pt-BR",
+  "backup": {
+    "database": true,
+    "databaseSeparated": true,
+    "databaseSettings": true,
+    "customRoles": true,
+    "edgeFunctions": true,
+    "migrations": true,
+    "storage": true,
+    "auth": true,
+    "realtime": true,
+    "localEnvironment": false,
+    "supabaseTemp": false
+  },
+  "restore": {
+    "components": {
+      "database": true,
+      "edgeFunctions": true,
+      "authSettings": true,
+      "storage": true,
+      "databaseSettings": true,
+      "realtimeSettings": true
+    },
+    "remapServiceUrls": true,
+    "realtimeLimits": "strict",
+    "requireEmptyTarget": true,
+    "rejectIncompleteBackup": true
+  },
+  "output": {
+    "directory": "./backups",
+    "report": "json"
+  }
+}

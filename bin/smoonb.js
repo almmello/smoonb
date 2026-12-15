@@ -10,6 +10,15 @@
  * Website: https://www.smoonb.com
  */
 
+// Dispatch before loading interactive UI, environment mapping or telemetry.
+const args = process.argv.slice(2);
+if (['backup', 'restore', 'check'].includes(args[0]) &&
+    !args.includes('--help') && !args.includes('-h') &&
+    (args[0] === 'check' || args.includes('--non-interactive') || !process.stdin.isTTY)) {
+  require('../src/automation/cli').main(args);
+} else runInteractive();
+
+function runInteractive() {
 const { Command } = require('commander');
 const chalk = require('chalk');
 const packageJson = require('../package.json');
@@ -30,6 +39,7 @@ program
   .name('smoonb')
   .description('Complete Supabase backup and migration tool')
   .version(packageJson.version, '-v, --version', 'display version number')
+  .addHelpText('after', 'Automation: backup | restore | check --non-interactive --config <file> (see docs/automation)')
   .addHelpText('before', () => {
     showBetaBanner();
     const getT = global.smoonbI18n?.t || t;
@@ -73,8 +83,12 @@ ${chalk.yellow.bold(getT('help.tipsTitle'))}
   });
 
 // Comandos principais
+program.command('check').description('Read-only preflight for backup or restore')
+  .option('--non-interactive').option('--config <file>').option('--operation <backup|restore>')
+  .option('--backup-id <id>').option('--confirm-target <ref>').option('--report <json|text>');
 program
   .command('backup')
+  .addHelpText('after', 'Automation: --non-interactive --accept-terms [--config <file>] [--report json|text]')
   .description(() => {
     const getT = global.smoonbI18n?.t || t;
     return getT('help.commands.backupDesc');
@@ -123,6 +137,7 @@ ${chalk.cyan.bold(getT('help.commands.backupPostgresVersionInDashboardTitle'))}
 
 program
   .command('restore')
+  .addHelpText('after', 'Automation: --non-interactive --accept-terms --backup-id <id> --confirm-target <ref> [--config <file>] [--report json|text]')
   .description(() => {
     const getT = global.smoonbI18n?.t || t;
     return getT('help.commands.restoreDesc');
@@ -231,4 +246,5 @@ program.parse(process.argv);
 // Se nenhum comando foi fornecido, mostrar ajuda
 if (!process.argv.slice(2).length) {
   program.outputHelp();
+}
 }

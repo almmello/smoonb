@@ -10,6 +10,7 @@ async function prepareAuth(
   {
     prompt = (questions) => inquirer.prompt(questions),
     interactive = Boolean(process.stdin.isTTY),
+    smtpPassword,
     log = console.log,
   } = {},
 ) {
@@ -40,13 +41,13 @@ async function prepareAuth(
   const writeOnly = {};
   if (needsPassword) {
     log(getT('restore.smtp.explanation'));
-    if (!interactive) throw new Error(getT('restore.smtp.interactiveRequired'));
+    if (!interactive && !smtpPassword) throw new Error(getT('restore.smtp.interactiveRequired'));
     const validate = (value) =>
       typeof value === 'string' &&
       value.trim().length > 0 &&
       !isMasked(value) &&
       value !== stored;
-    const answer = await prompt([
+    const answer = !interactive ? { smtpPassword } : await prompt([
       {
         type: 'password',
         name: 'smtpPassword',

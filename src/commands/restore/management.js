@@ -23,6 +23,7 @@ async function management(
       `https://api.supabase.com/v1/projects/${target.targetProjectId}/${endpoint}`,
       {
         method,
+        redirect: 'error',
         signal: AbortSignal.timeout(60000),
         headers: {
           Authorization: `Bearer ${target.targetAccessToken}`,

@@ -1,5 +1,9 @@
 # Supa Moonbase (smoonb)
 
+**1.1.0 automation** · [Non-interactive guide](docs/automation/README.md) · [Example](docs/automation/en.json) · [JSON Schema](src/automation/schema.json)
+
+Run `npx smoonb check --non-interactive` before a job. Use a persistent licensed machine. File mapping, local environment snapshots and prompts described below apply to interactive use only.
+
 **Complete Supabase backup and migration tool**
 
 Backup and restore: complete and simple, as it should be
@@ -692,7 +696,7 @@ Use Node.js LTS 22, 24 or 26 and a running Docker engine. Supabase CLI 2.122.1 i
 
 From 1.0.16, distribution also bundles the locked JavaScript runtime tree. This preserves dependency versions when installing a local tarball and with npm 12, which no longer uses shrinkwrap. Native Supabase packages remain exact optional dependencies so npm selects the consumer's platform.
 
-SQL, roles, Functions and migrations run in temporary workspaces. Project files are preserved. Failed requested components yield exit code 1 and incomplete status; successful files remain available. Since 1.0.14, each confirmed environment value is saved immediately to `.env.local`, before export, so failures or cancellation do not discard it. Unrelated settings are preserved. The backup stores the pre-mapping file at `env/.env.local.before` and the effective configuration at `env/.env.local`. Prompted license keys are also saved before validation. Upgrade legacy installations explicitly after publication: `npm install --save-exact smoonb@1.0.16`.
+SQL, roles, Functions and migrations run in temporary workspaces. Project files are preserved. Failed requested components yield exit code 1 and incomplete status; successful files remain available. Since 1.0.14, each confirmed environment value is saved immediately to `.env.local`, before export, so failures or cancellation do not discard it. Unrelated settings are preserved. The backup stores the pre-mapping file at `env/.env.local.before` and the effective configuration at `env/.env.local`. Prompted license keys are also saved before validation. Upgrade legacy installations explicitly after publication: `npm install --save-exact smoonb@1.1.0`.
 
 In 1.0.13, databases without migration history complete that component with zero files. Connection/permission failures still produce an incomplete backup, with a summary of every component.
 
@@ -722,13 +726,13 @@ npm run build
 npm run test:package
 npm run pack:release
 # After reviewing the checks and artifact, publish manually:
-npm publish ./smoonb-1.0.16.tgz
+npm publish ./smoonb-1.1.0.tgz
 ```
 
 `pack:release` creates isolated staging, installs only the locked portable production modules with scripts disabled, and invokes `npm pack` there. Runtime installation hooks remain in the final package. Native optional binaries are excluded from the bundle and pinned exactly for installation on the target OS. The checkout's lock and node_modules are never rewritten or pruned by packing. Direct `npm pack` or `npm publish` from the checkout is rejected to prevent bypassing this release assembly; publish the generated tarball.
 
-`test:package` installs that tarball as a dependency in temporary consumer projects with lifecycle scripts enabled, checks `npm ls --all`, validates package versions against the production lock, loads backup/Storage/restore modules, runs `smoonb --version`, and runs the pinned Supabase CLI with an empty PATH. It also checks consumer `npm ci` and upgrading from 1.0.15. The integration needs registry access and the platform binary; it never connects to a Supabase project. CI tests Windows/Linux, Node 22/24/26, npm 11.3.0 and npm 12.2.3. The npm 12 tests use a compatible Node version; this does not change the user's global Node/npm installation.
+`test:package` installs that tarball as a dependency in temporary consumer projects with lifecycle scripts enabled, checks `npm ls --all`, validates package versions against the production lock, loads backup/Storage/restore modules, runs `smoonb --version`, and runs the pinned Supabase CLI with an empty PATH. It also checks consumer `npm ci` and upgrading from 1.0.16. The integration needs registry access and the platform binary; it never connects to a Supabase project. CI tests Windows/Linux, Node 22/24/26, npm 11.3.0 and npm 12.2.3. The npm 12 tests use a compatible Node version; this does not change the user's global Node/npm installation.
 
 npm 12 blocks dependency installation scripts by default. The integration checks that installation policy too, then explicitly permits only the tested smoonb version in temporary fixtures to verify the hooks. It never changes the user's script policy. Runtime modules and the packaged Supabase CLI work under both policies; the blocked hooks only affect the installation message and global-install guard.
 
-This release does not resolve unrelated peer conflicts or engine requirements in a consumer project. Update with `npm install --save-exact smoonb@1.0.16`; manage the application's Node, ESLint and Next.js requirements separately.
+This release does not resolve unrelated peer conflicts or engine requirements in a consumer project. Update with `npm install --save-exact smoonb@1.1.0`; manage the application's Node, ESLint and Next.js requirements separately.

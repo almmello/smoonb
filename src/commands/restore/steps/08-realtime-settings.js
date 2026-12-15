@@ -40,7 +40,7 @@ class RealtimeRestoreError extends Error {
   }
 }
 module.exports = async (
-  { backupPath, targetProject },
+  { backupPath, targetProject, realtimeLimits },
   {
     request = management,
     confirmLimits = confirm,
@@ -148,11 +148,10 @@ module.exports = async (
         }),
       );
     log(getT('restore.realtime.limitsExplanation'));
-    if (
-      !interactive ||
-      (await confirmLimits(getT('restore.realtime.acceptLimits'), true)) !==
-        true
-    )
+    const approved = realtimeLimits === undefined
+      ? interactive && await confirmLimits(getT('restore.realtime.acceptLimits'), true) === true
+      : realtimeLimits === 'keep-destination';
+    if (!approved)
       throw new RealtimeRestoreError(
         getT('restore.realtime.notAccepted'),
         differences,

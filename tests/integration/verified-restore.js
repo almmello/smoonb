@@ -7,6 +7,7 @@ const os = require('os');
 const path = require('path');
 const AdmZip = require('adm-zip');
 const restore = require('../../src/commands/restore/steps/03-database');
+const { sqlProbe } = require('../../src/automation/preflight');
 const storage = require('../../src/commands/restore/steps/06-storage');
 const name = `smoonb-verified-${randomUUID()}`;
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'smoonb-verified-'));
@@ -32,6 +33,7 @@ function sql(db, input) {
       '-d',
       db,
       '-X',
+      '-q',
       '-At',
       '-v',
       'ON_ERROR_STOP=1',
@@ -95,6 +97,11 @@ const fixture = `${baseline}
     sql('source', fixture);
     sql('destination', baseline);
     sql('broken', baseline);
+    const probe = (db, isRestore) => JSON.parse(sql(db,sqlProbe({restore:isRestore,components:{database:true}})));
+    assert.equal(probe('source',false).readable,true);
+    assert.equal(probe('destination',true).occupied,false);
+    assert.equal(probe('source',true).occupied,true);
+    console.log('PASS: automation read-only SQL preflight distinguishes an empty destination from the source.');
     const dump = docker([
       'exec',
       name,

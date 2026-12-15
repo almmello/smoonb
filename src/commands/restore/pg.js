@@ -1,17 +1,18 @@
 const { spawn } = require('child_process');
+const { childEnv } = require('../../utils/childEnv');
 
 const ident = (value) => '"' + String(value).replace(/"/g, '""') + '"';
 const literal = (value) => "'" + String(value).replace(/'/g, "''") + "'";
 
 // SQL and credentials go through stdin/environment, never a shell command.
-function runSql(databaseUrl, sql, { postgresMajor = 17 } = {}) {
+function runSql(databaseUrl, sql, { postgresMajor = 17, timeout } = {}) {
   const url = new URL(databaseUrl);
   if (!['postgres:', 'postgresql:'].includes(url.protocol))
     throw new Error('Invalid database URL');
   if (![15, 16, 17].includes(Number(postgresMajor)))
     throw new Error('Unsupported PostgreSQL major');
   const env = {
-    ...process.env,
+    ...childEnv(),
     PGHOST: url.hostname,
     PGPORT: url.port || '5432',
     PGUSER: decodeURIComponent(url.username),
@@ -48,6 +49,7 @@ function runSql(databaseUrl, sql, { postgresMajor = 17 } = {}) {
   ];
   return new Promise((resolve, reject) => {
     const child = spawn('docker', args, {
+      timeout,
       env,
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'],

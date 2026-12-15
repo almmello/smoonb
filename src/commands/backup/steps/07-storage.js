@@ -6,7 +6,7 @@ const { confirm } = require('../../../utils/prompt');
 const { t } = require('../../../i18n');
 const helpers = require('../storage-export');
 
-module.exports = async ({ projectId, accessToken, backupDir, supabaseUrl, supabaseServiceKey }, dependencies = {}) => {
+module.exports = async ({ projectId, accessToken, backupDir, supabaseUrl, supabaseServiceKey, nonInteractive }, dependencies = {}) => {
   const h = { ...helpers, ...dependencies };
   const getT = global.smoonbI18n?.t || t;
   const storageDir = path.join(backupDir, 'storage');
@@ -102,7 +102,7 @@ module.exports = async ({ projectId, accessToken, backupDir, supabaseUrl, supaba
     result.zipSizeMB = ((await fs.stat(path.join(backupDir, result.zipFile))).size / 1024 / 1024).toFixed(2);
     result.success = processed.every(b => b.success) && !result.bucketDifferences.missing.length && !result.bucketDifferences.unexpected.length;
     console.log(getT(result.success ? 'backup.storage.complete' : 'backup.storage.incomplete'));
-    if (result.success && await (dependencies.confirm || confirm)(getT('backup.steps.storage.cleanup'), false)) {
+    if (result.success && (nonInteractive || await (dependencies.confirm || confirm)(getT('backup.steps.storage.cleanup'), false))) {
       const resolved = path.resolve(tempDir);
       if (path.dirname(resolved) !== path.resolve(backupDir)) throw h.fault('unsafe_path');
       await fs.rm(resolved, { recursive: true, force: true });

@@ -5,12 +5,17 @@ const { runSupabase } = require('../../../utils/supabaseCli');
 const { management } = require('../management');
 const { copyDirectoryRecursive } = require('../utils');
 module.exports = async (
-  { backupPath, targetProject },
+  { backupPath, targetProject, requireEmptyTarget = false },
   { deploy = runSupabase, request = management } = {},
 ) => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'smoonb-functions-'));
   try {
     const source = path.join(backupPath, 'edge-functions');
+    if (requireEmptyTarget) {
+      const existing = await request(targetProject, 'functions');
+      if (!Array.isArray(existing) || existing.length)
+        throw new Error('Functions changed since preflight. Refusing to overwrite deployments.');
+    }
     const names = (await fs.readdir(source, { withFileTypes: true }))
       .filter((e) => e.isDirectory() && e.name !== '_shared')
       .map((e) => e.name);

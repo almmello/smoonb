@@ -254,6 +254,7 @@ module.exports = async (options) => {
   const fullUrl = `${APP_CONFIG.apiBaseUrl}${ENDPOINT_PATH}`;
 
   let licenseKey = (process.env[LICENSE_KEY_ENV] || '').toString().trim();
+  if (options.nonInteractive && !licenseKey) throw new Error('Missing license key');
   if (!licenseKey) {
     const currentEnv = await readEnvFile(envPath);
     licenseKey = (currentEnv[LICENSE_KEY_ENV] || '').toString().trim();
@@ -286,6 +287,7 @@ module.exports = async (options) => {
   try {
     installationId = await getOrCreateInstallationId();
   } catch (err) {
+    if (options.nonInteractive) throw err;
     ui.error(`❌ ${getT('license.error.title')}`);
     ui.info(`   ${getT('license.error.whatHappened')}`);
     ui.info(`   Could not create or read installation ID: ${(err && err.message) || err}`);
@@ -318,6 +320,7 @@ module.exports = async (options) => {
       REQUEST_TIMEOUT_MS
     );
   } catch (err) {
+    if (options.nonInteractive) throw err;
     const classification = classifyRequestError(err);
     if (classification.hintUser) {
       ui.warn(`   ${classification.hintUser}`);
@@ -338,6 +341,8 @@ module.exports = async (options) => {
   }
 
   const { statusCode, statusMessage, headers, body: resBody, rawBody } = response;
+  if (options.nonInteractive && (statusCode !== 200 || !resBody || !Object.hasOwn(resBody, 'allow')))
+    throw new Error('License service unavailable');
 
   // Resposta 200 mas corpo inesperado (ex.: HTML em vez de JSON)
   const looksLikeJson = rawBody && rawBody.trim().startsWith('{');
@@ -405,6 +410,7 @@ module.exports = async (options) => {
   }
 
   // allow === false: exibir reason do servidor literalmente + CTA + bundle
+  if (options.nonInteractive) throw Object.assign(new Error('License denied'), { denial: resBody.reasonCode || 'DENIED' });
   const serverReason = resBody.reason != null ? String(resBody.reason) : 'No reason provided';
   const serverReasonCode = resBody.reasonCode != null ? String(resBody.reasonCode) : null;
   const correlationIdEchoed = resBody.correlationId || null;
