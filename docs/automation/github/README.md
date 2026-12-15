@@ -2,6 +2,8 @@
 
 [check.yml](check.yml) · [backup.yml](backup.yml) · [restore.yml](restore.yml)
 
+[Ensaio, falhas e encerramento / Drills, failures and shutdown](operations.md)
+
 ## Português
 
 O cliente pode usar somente o navegador. O runner Ubuntu fornece Node, Docker e as ferramentas de transporte. A instalação local no runner usa a versão exata do smoonb e traz o Supabase CLI. A publicação no npm **não libera o serviço**. Solicite habilitação antes de agendar. O OIDC autentica o job perante o smoonb. Supabase e SMTP continuam exigindo credenciais próprias.
