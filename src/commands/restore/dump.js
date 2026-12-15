@@ -1,6 +1,7 @@
 const fs = require('fs');
 const zlib = require('zlib');
 const { ident, literal } = require('./pg');
+const triggerPlan = require('./triggers');
 const managed = new Set([
   'auth',
   'storage',
@@ -150,7 +151,7 @@ const verifyForeignKeys = `DO $smoonb_fk$ DECLARE fk record; join_sql text; null
 END $smoonb_fk$;`;
 function buildRestore(
   dump,
-  { sourceProjectId, targetProjectId, remapUrls = true } = {},
+  { sourceProjectId, targetProjectId, remapUrls = true, triggerDigest, verifyOnly = false } = {},
 ) {
   const { sections, tables } = dump;
   const schemas = [
@@ -167,16 +168,14 @@ function buildRestore(
     (s.type === 'ACL' &&
       s.name.startsWith('SCHEMA ') &&
       isApplication(s.name.slice(7)));
+  const triggers = triggerPlan.inventory(sections,isApplication);
+  if (triggerDigest && triggerDigest !== triggerPlan.digest([...triggers.values()]))
+    throw new Error('Trigger inventory differs from database dump');
   const selected = sections.filter(
     (s) =>
       app(s) ||
       s.type === 'EXTENSION' ||
-      (managed.has(s.schema) &&
-        (s.type === 'POLICY' ||
-          (s.type === 'TRIGGER' &&
-            /EXECUTE (?:FUNCTION|PROCEDURE) (?:public|"public")\./.test(
-              s.sql,
-            )))),
+      (managed.has(s.schema) && (s.type === 'POLICY' || triggers.has(s))),
   );
   const late = new Set([
     'TABLE DATA',
@@ -188,17 +187,17 @@ function buildRestore(
     'POLICY',
     'ROW SECURITY',
   ]);
-  for (const s of selected.filter((s) => !late.has(s.type))) sql.push(clean(s));
+  if (!verifyOnly) for (const s of selected.filter((s) => !late.has(s.type))) sql.push(clean(s));
   const restored = tables.filter(
     (t) =>
       isApplication(t.schema) ||
-      (t.schema === 'auth' && t.name !== 'schema_migrations') ||
-      (t.schema === 'storage' && ['objects', 'buckets'].includes(t.name)),
+      (t.schema === 'auth' && t.name !== 'schema_migrations'),
   );
   const unsupported = tables.filter(
     (t) =>
       t.lines.length &&
       !restored.includes(t) &&
+      !(t.schema === 'storage' && ['objects','buckets'].includes(t.name)) &&
       !['schema_migrations', 'migrations'].includes(t.name),
   );
   if (unsupported.length)
@@ -215,7 +214,7 @@ function buildRestore(
         if (v !== line) changedRows++;
         return v;
       });
-    sql.push(
+    if (!verifyOnly) sql.push(
       `DO $smoonb_empty$ BEGIN IF EXISTS(SELECT 1 FROM ${t.table}) THEN RAISE EXCEPTION USING MESSAGE=${literal('Destination must be empty: ' + t.table)}; END IF; END $smoonb_empty$;`,
     );
     sql.push(
@@ -224,7 +223,7 @@ function buildRestore(
     sql.push(
       `COPY ${temp} (${t.columns}) FROM stdin;\n${lines.length ? lines.join('\n') + '\n' : ''}\\.`,
     );
-    sql.push(
+    if (!verifyOnly) sql.push(
       `INSERT INTO ${t.table} (${t.columns}) OVERRIDING SYSTEM VALUE SELECT ${t.columns} FROM ${temp};`,
     );
     const actual = `SELECT to_jsonb(r) FROM (SELECT ${t.columns} FROM ${t.table}) r`;
@@ -233,27 +232,41 @@ function buildRestore(
       `DO $smoonb_rows$ BEGIN IF EXISTS((${actual} EXCEPT ALL ${expected}) UNION ALL (${expected} EXCEPT ALL ${actual})) THEN RAISE EXCEPTION USING MESSAGE=${literal('Data verification failed: ' + t.table)}; END IF; END $smoonb_rows$;`,
     );
   }
-  for (const s of sections.filter(
-    (s) => s.type === 'SEQUENCE SET' && (app(s) || s.schema === 'auth'),
-  ))
-    sql.push(clean(s));
-  for (const s of selected.filter((s) =>
-    ['FK CONSTRAINT', 'TRIGGER', 'POLICY', 'ROW SECURITY'].includes(s.type),
-  ))
-    sql.push(clean(s));
-  sql.push(resetObjectAcl(schemas));
-  // Supabase-managed administrator defaults are maintained by the platform;
-  // the customer postgres role cannot and must not impersonate supabase_admin.
-  for (const s of selected.filter(
-    (s) =>
-      s.type === 'ACL' ||
-      (s.type === 'DEFAULT ACL' && !s.owner.startsWith('supabase_')),
-  ))
-    sql.push(clean(s));
-  for (const s of sections.filter((s) => s.type === 'PUBLICATION TABLE'))
-    sql.push(clean(s));
+  if (!verifyOnly) {
+    for (const s of sections.filter(
+      (s) => s.type === 'SEQUENCE SET' && (app(s) || s.schema === 'auth'),
+    ))
+      sql.push(clean(s));
+    for (const s of selected.filter((s) =>
+      ['FK CONSTRAINT', 'TRIGGER', 'POLICY', 'ROW SECURITY'].includes(s.type),
+    ))
+      sql.push(clean(s));
+    sql.push(resetObjectAcl(schemas));
+    // Supabase-managed administrator defaults are maintained by the platform;
+    // the customer postgres role cannot and must not impersonate supabase_admin.
+    for (const s of selected.filter(
+      (s) =>
+        s.type === 'ACL' ||
+        (s.type === 'DEFAULT ACL' && !s.owner.startsWith('supabase_')),
+    ))
+      sql.push(clean(s));
+    for (const s of sections.filter((s) => s.type === 'PUBLICATION TABLE'))
+      sql.push(clean(s));
+  }
+  // OIDs and definitions identify this installation, not just a matching row count.
+  const scope = schemas.map(literal).join(',');
   sql.push(
+    triggerPlan.verify(triggers, managed),
     verifyForeignKeys,
+    `SELECT md5(string_agg(x,'|' ORDER BY x)) FROM (
+      SELECT concat_ws('/',c.oid,n.nspname,c.relname,c.relkind,c.relrowsecurity,c.relacl) x
+        FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN (${scope})
+      UNION ALL SELECT concat_ws('/',p.oid,pg_get_functiondef(p.oid),p.proacl)
+        FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname IN (${scope}) AND p.prokind IN ('f','p')
+      UNION ALL SELECT to_jsonb(r)::text FROM pg_policies r WHERE schemaname IN (${scope},'auth','storage')
+      UNION ALL SELECT concat_ws('/',c.oid,pg_get_constraintdef(c.oid)) FROM pg_constraint c
+        JOIN pg_namespace n ON n.oid=c.connamespace WHERE n.nspname IN (${scope})
+    ) signature;`,
     'SET LOCAL session_replication_role=origin; COMMIT;',
   );
   return {
@@ -262,11 +275,12 @@ function buildRestore(
       success: true,
       verified: true,
       tables: restored.length,
+      triggers_verified: triggers.size,
       rows: restored.reduce((n, t) => n + t.lines.length, 0),
       remapped_rows: changedRows,
       managed_schema_ddl: 'preserved_destination',
       verification:
-        'all restored columns (multiset) and foreign keys, in transaction',
+        'all restored columns (multiset), application triggers and foreign keys, in transaction',
     },
   };
 }

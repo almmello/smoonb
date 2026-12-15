@@ -258,3 +258,36 @@ test('same-project restoration is refused before any step', async (t) => {
     /different, empty/,
   );
 });
+
+test('auth sends SMTP and writable templates together, then checks both derived maps', async ()=>{
+  const desired = { smtp_host:'mail.invalid',mailer_subjects_confirmation:'Confirm',
+    mailer_templates_confirmation_content:'Welcome',
+    mailer_subjects_custom_contents:{MAILER_SUBJECTS_CONFIRMATION:true},
+    mailer_templates_custom_contents:{MAILER_TEMPLATES_CONFIRMATION_CONTENT:true} };
+  const keys=require('../src/commands/restore/auth-fields.json');
+  for (const mismatch of [false,true]) {
+    const writes=[];
+    const apply=applyConfig(target,'config/auth',desired,keys,async(t,e,opts)=>{
+      if (opts) writes.push(opts.body);
+      return writes.length ? {...desired,...(mismatch?{mailer_templates_custom_contents:{}}:{})} : {};
+    },{writeOnly:{smtp_pass:'fake-key'}});
+    if (mismatch) await assert.rejects(apply,/mailer_templates_custom_contents/);
+    else assert.equal((await apply).configuration_readback_verified,true);
+    assert.deepEqual(writes,[{smtp_host:'mail.invalid',smtp_pass:'fake-key',
+      mailer_subjects_confirmation:'Confirm',mailer_templates_confirmation_content:'Welcome'}]);
+  }
+});
+
+test('trigger selection follows the called schema and retains PostgreSQL trigger modes',()=>{
+  const {inventory,digest}=require('../src/commands/restore/triggers');
+  const {isApplication}=require('../src/commands/restore/dump');
+  const sections=['public','private','"Other Schema"','auth'].map((name,i)=>({
+    type:'TRIGGER',schema:'auth',sql:'CREATE TRIGGER t'+i+' AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION '+name+'.fn();'+
+      (i===2?'\nALTER TABLE auth.users ENABLE ALWAYS TRIGGER t2;':'')
+  }));
+  const rows=[...inventory(sections,isApplication).values()];
+  assert.deepEqual(rows.map(x=>x.routineSchema),['public','private','Other Schema']);
+  assert.equal(rows[2].state,'A');
+  assert.notEqual(digest(rows),digest(rows.slice(1)));
+  assert.throws(()=>inventory([{type:'TRIGGER',schema:'auth',sql:'invalid'}],isApplication),/Unsupported/);
+});

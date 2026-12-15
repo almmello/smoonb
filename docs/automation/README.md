@@ -1,4 +1,4 @@
-# Non-interactive operation · 1.1.0
+# Non-interactive operation · 1.1.1
 
 Run on a persistent licensed machine. Read the [terms](../../LICENSE) before accepting them. Each backup/restore uses the normal license check, which can bind the installation and count against usage. Do not use a personal machine key on an ephemeral hosted runner. No automation license or GitHub integration is enabled by this release.
 
@@ -7,7 +7,7 @@ Run on a persistent licensed machine. Read the [terms](../../LICENSE) before acc
 Set the environment for the **source** in a secret manager or trusted shell. Start from [the English example](en.json) and copy it as smoonb.config.json, updating its optional $schema reference to ./node_modules/smoonb/src/automation/schema.json. Omit --config entirely for built-in defaults. The CLI does not auto-load project files.
 
 ```sh
-npm install --save-exact smoonb@1.1.0
+npm install --save-exact smoonb@1.1.1
 npx smoonb check --non-interactive --config smoonb.config.json
 npx smoonb backup --non-interactive --accept-terms --config smoonb.config.json
 ```
@@ -25,13 +25,23 @@ npx smoonb restore --non-interactive --accept-terms --config smoonb.config.json 
 
 Automatic restore accepts completed inventory-bearing automation backups only. Use the interactive workflow for legacy archives. Keep the backup immutable. An empty source with no restorable application schema may still require manual setup. A database restore checks for existing application objects, Auth users and Storage data. Functions and Storage require empty selected destinations. Targeted settings changes can update an existing destination. An output-directory lock limits concurrent local restores for the same target. Serialize jobs across hosts yourself.
 
-A restore is not one cross-service transaction. Review restore-*/report.json and the returned component results. If Auth succeeded and Realtime failed, disable every other restore.components flag and run check then restore again for Realtime only. Never replay completed database writes. For a partially uploaded bucket, partially deployed Functions or uncertain state, use a fresh project and a verified complete backup. Investigate an abandoned lock after interruption before removing it.
+### Recovering a failed run
+
+Check the exit status, `errors[].detail` and `restore-*/report.json`. Keep the entire directory. For a recorded 1.1.1 failure, repeat the original command with the returned identifier.
+
+```powershell
+npx smoonb restore --non-interactive --accept-terms --config smoonb.config.json --backup-id $backupId --confirm-target $target --resume $restoreId
+```
+
+Each attempt uses normal licensing. Keep the version, license key, restore config, target, backup and output directory unchanged. The authenticated local journal records stages and receipts. Resume rechecks restored rows, schema, triggers, Functions, readable Auth fields and uploaded objects where applicable. Database settings and Realtime may be reapplied. Stop application writes and serialize runs. Investigate unacknowledged writes, crashes, abandoned locks, partial Functions deployments or drift. Use another empty project when uncertain. Never edit the journal or delete data to force recovery. Incomplete 1.1.0 runs have no journal. Completed 1.1.0 automation backups with inventory remain usable on empty targets.
+
+Check compares writable Auth fields against the API. Derived mail customization maps are verified after PATCH. Test email delivery separately. SQL checks application trigger definitions and state, including on managed tables. Storage creates buckets and objects via API, verifies SHA-256 and then reconciles identity, ownership, creation time and user metadata for those uploads. This last SQL update is an exception to [Supabase's read-only guidance](https://supabase.com/docs/guides/storage/schema/design) and depends on service version and privileges. Errors stop the run. Validate access policies before enabling application traffic.
 
 ## Configuration and secrets
 
 [Schema](../../src/automation/schema.json) · [Complete example](en.json). JSON, configVersion 1 required when supplied. Unknown keys and invalid types fail. Explicit --report and --output-dir override SMOONB_REPORT and SMOONB_OUTPUT_DIR, then output.report and output.directory, then json and ./backups. Paths are relative to the process working directory. Language is en (default) or pt-BR for human summaries. JSON uses stable codes.
 
-All remote backup switches default to true. databaseSeparated covers schema, data and roles. Storage requires database for inventory. Migrations and custom roles are auxiliary exports, not independent restore steps. Database also includes managed Auth rows and Storage metadata. Selecting Auth settings separately does not import users. localEnvironment and supabaseTemp are false only. No .env files are mapped, copied or written. No automated telemetry. Secrets must never appear in config or CLI options.
+All remote backup switches default to true. databaseSeparated covers schema, data and roles. Storage requires database for inventory. Migrations and custom roles are auxiliary exports, not independent restore steps. Database restores Auth rows. The Storage step uses the dump as an inventory. Selecting Auth settings separately does not import users. localEnvironment and supabaseTemp are false only. No .env files are mapped, copied or written. No automated telemetry. Secrets must never appear in config or CLI options.
 
 | Environment name | When required |
 |---|---|
@@ -43,7 +53,7 @@ All remote backup switches default to true. databaseSeparated covers schema, dat
 | NEXT_PUBLIC_SUPABASE_URL | Optional for Storage, derived from and checked against the project ref |
 | SUPABASE_SMTP_PASSWORD | Auth restore/check when the backup requires custom SMTP |
 
-No anonymous key is required. Store credentials for a single operation per process. Protect output as sensitive data including SQL, user records, object names and function code. There is no built-in encryption or upload in 1.1.0.
+No anonymous key is required. Store credentials for a single operation per process. Protect output as sensitive data including SQL, user records, object names and function code. There is no built-in encryption or upload in 1.1.1.
 
 All six restore.components switches default to true. Set unneeded switches to false, including absent components. remapServiceUrls defaults to true. requireEmptyTarget and rejectIncompleteBackup cannot be disabled. realtimeLimits defaults to strict. keep-destination accepts only recognized positive capacity limits after a second verification. Security and functional differences always fail. SMTP acceptance does not verify email delivery.
 

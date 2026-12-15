@@ -4,6 +4,10 @@ const path = require('path');
 const { runSupabase } = require('../../../utils/supabaseCli');
 const { management } = require('../management');
 const { copyDirectoryRecursive } = require('../utils');
+function fingerprint(data) {
+  return require('node:crypto').createHash('sha256').update(JSON.stringify(data.map(f=>
+    [f.slug,f.id,f.version,f.updated_at,f.verify_jwt,f.status,f.source_sha256]).sort())).digest('hex');
+}
 module.exports = async (
   { backupPath, targetProject, requireEmptyTarget = false },
   { deploy = runSupabase, request = management } = {},
@@ -91,6 +95,7 @@ module.exports = async (
       verified: true,
       functions_count: names.length,
       success_count: names.length,
+      fingerprint: fingerprint(remote),
       local_sources_preserved: true,
     };
   } finally {
@@ -98,3 +103,5 @@ module.exports = async (
     await fs.rm(root, { recursive: true, force: true });
   }
 };
+
+module.exports.fingerprint = fingerprint;

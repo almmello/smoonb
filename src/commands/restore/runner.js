@@ -3,6 +3,7 @@ const path = require('path');
 const { t } = require('../../i18n');
 const { buildRestore, readDump } = require('./dump');
 const { storagePlan } = require('./steps/06-storage');
+const { diagnostic } = require('./diagnostic');
 const { prepareAuth } = require('./auth');
 const {
   RealtimeRestoreError,
@@ -26,6 +27,7 @@ async function runRestore(
     remapUrls = true,
     realtimeLimits,
     requireEmptyTarget = false,
+    journal,
   },
   implementations = steps,
   { prepareAuthConfig = prepareAuth } = {},
@@ -33,6 +35,8 @@ async function runRestore(
   if (selectedBackup.projectId === targetProject.targetProjectId)
     throw new Error('Restore requires a different, empty destination project');
   const context = {
+    journal,
+    triggerDigest:selectedBackup.manifest?.components.database?.triggerDigest,
     backupPath: selectedBackup.path,
     backupFilePath: path.join(selectedBackup.path, selectedBackup.backupFile),
     targetProject,
@@ -59,11 +63,12 @@ async function runRestore(
       'Verification covers selected components; application login and workflows require acceptance testing.',
     ],
   };
-  const save = () =>
-    fs.writeFileSync(
-      path.join(processDir, 'report.json'),
-      JSON.stringify(report, null, 2),
-    );
+  const save = () => {
+    const file = path.join(processDir, 'report.json');
+    const tmp = file+'.'+require('node:crypto').randomUUID();
+    fs.writeFileSync(tmp,JSON.stringify(report,null,2),{mode:0o600,flag:'wx'});
+    fs.renameSync(tmp,file);
+  };
   save();
   let current = 'preflight';
   try {
@@ -100,6 +105,12 @@ async function runRestore(
     for (const [name, step] of Object.entries(implementations)) {
       if (!components[name]) continue;
       current = name;
+      // These completed stages have already been checked against the live project.
+      if (journal?.done[name] && ['database','authSettings','edgeFunctions','storage'].includes(name)) {
+        report.results[name] = {...journal.done[name],resumed:true};
+        save();
+        continue;
+      }
       report.results[name] = { success: false, status: 'running' };
       save();
       const labels = {
@@ -145,6 +156,7 @@ async function runRestore(
             ? 'completed_with_accepted_differences'
             : 'applied_with_unverified_secrets',
       };
+      journal?.append({type:'done',name,result:report.results[name]});
       save();
       if (acceptedSmtp)
         console.log((global.smoonbI18n?.t || t)('restore.smtp.accepted'));
@@ -163,6 +175,7 @@ async function runRestore(
   } catch (error) {
     report.status = 'failed';
     report.failed_component = current;
+    report.error = diagnostic(error,current);
     report.results[current] = { success: false, status: 'failed' };
     if (current === 'realtimeSettings' && error instanceof RealtimeRestoreError)
       report.results[current].unapplied_limits = error.differences;

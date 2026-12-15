@@ -346,12 +346,18 @@ module.exports = async ({ databaseUrl, backupDir, postgresMajor: contextMajor })
 
     await runGzip();
 
+    const { catalogSql, digest } = require('../../restore/triggers');
+    const { managed } = require('../../restore/dump');
+    const { runSql } = require('../../restore/pg');
+    const triggers = JSON.parse(await runSql(databaseUrl,
+      "BEGIN READ ONLY; SET LOCAL search_path=''; SELECT coalesce(json_agg(t),'[]') FROM (" +
+      catalogSql(managed) + ") t; COMMIT;", {postgresMajor,timeout:180000}));
     const stats = await fs.stat(path.join(backupDir, finalFileName));
     const sizeKB = (stats.size / 1024).toFixed(1);
 
     console.log(chalk.green(`     ✅ Database backup: ${finalFileName} (${sizeKB} KB)`));
 
-    return { success: true, size: sizeKB, fileName: finalFileName };
+    return { success: true, size: sizeKB, fileName: finalFileName, triggerDigest:digest(triggers), triggers:triggers.length };
   } catch (error) {
     const getT = global.smoonbI18n?.t || t;
     console.log(chalk.yellow(`     ⚠️ ${getT('backup.steps.database.error', { message: error.message })}`));

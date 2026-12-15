@@ -1,0 +1,50 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {createHash} = require('node:crypto');
+const pg = require('../src/commands/restore/pg');
+const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+
+test('Storage recovery requires a signed receipt, the same bucket and upload IDs, and matching bytes',async t=>{
+  const bucket = {id:'photos',created_at:'date',public:false,file_size_limit:null,allowed_mime_types:null};
+  const object = {bucket_id:'photos',name:'file',id:'restored',owner_id:'owner',metadata:'{}',user_metadata:'{}'};
+  const plan = {
+    buckets:[{...bucket,public:'f'}],objects:[object],
+    entries:new Map([['photos/file',{getData:()=>Buffer.from('abc')}]]),
+  };
+  const journal = {
+    buckets:new Map([[sha('photos'),sha(JSON.stringify(['photos','date',false,null,null]))]]),
+    objects:new Map([[sha('photos/file'),'issued']]),done:{},
+  };
+  const target = {targetUrl:'https://example.invalid',targetServiceKey:'fake'};
+  let rows = [['photos','file','issued',null]];
+  let content = 'abc';
+  t.mock.method(pg,'runSql',async(_db,sql)=>{
+    assert.match(sql,/^BEGIN READ ONLY/);
+    return rows.map(r=>JSON.stringify(r)).join('\n');
+  });
+  t.mock.method(global,'fetch',async(url,opts)=>{
+    assert.match(url,/authenticated\/photos\/file$/);
+    assert.ok(!opts.method || opts.method==='GET');
+    return new Response(content);
+  });
+  const {verifyReceipts} = require('../src/commands/restore/steps/06-storage');
+  const check = (buckets=[bucket])=>verifyReceipts(plan,target,journal,buckets,17,false);
+  await check();
+  await assert.rejects(check([]),/STORAGE_CHANGED/);
+  await assert.rejects(check([{...bucket,created_at:'other'}]),/STORAGE_CHANGED/);
+  await assert.rejects(check([bucket,{...bucket,id:'other'}]),/STORAGE_CHANGED/);
+  rows.push(['photos','foreign','other',null]);
+  await assert.rejects(check(),/STORAGE_CHANGED/);
+  rows.pop();
+  rows[0][2]='other';
+  await assert.rejects(check(),/STORAGE_CHANGED/);
+  rows[0][2]='issued';
+  content='xyz';
+  await assert.rejects(check(),/STORAGE_CONTENT_MISMATCH/);
+  content='abc';
+  journal.done.storage={verified:true};
+  rows=[['photos','file','restored','owner',{},'application/octet-stream','max-age=3600','3']];
+  await check();
+  rows[0][3]='other-owner';
+  await assert.rejects(check(),/STORAGE_CHANGED/);
+});

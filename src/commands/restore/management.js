@@ -1,5 +1,15 @@
 const { isMasked } = require('../../utils/auth-secrets');
 
+const { isDeepStrictEqual: equal } = require('node:util');
+const derived = new Set(['mailer_subjects_custom_contents','mailer_templates_custom_contents']);
+
+class ConfigurationPlanError extends Error {
+  constructor(fields) {
+    super('Configuration requires manual migration: ' + fields.join(', '));
+    this.fields = fields;
+  }
+}
+
 class ConfigurationVerificationError extends Error {
   constructor(fields, updatedFields) {
     super(`Configuration verification failed: ${fields.join(', ')}`);
@@ -40,14 +50,7 @@ async function management(
     throw new Error(`Management API ${endpoint}: HTTP ${response.status}`);
   return response.status === 204 ? null : response.json();
 }
-async function applyConfig(
-  target,
-  endpoint,
-  desired,
-  allowed,
-  request = management,
-  { writeOnly = {} } = {},
-) {
+function planConfig(endpoint, before, desired, allowed, writeOnly = {}) {
   const secretFields = Object.keys(writeOnly);
   for (const key of secretFields) {
     if (
@@ -67,28 +70,42 @@ async function applyConfig(
     throw new Error(
       'SMTP password must be supplied separately, never copied from a configuration response',
     );
-  const before = await request(target, endpoint);
   const patch = { ...writeOnly };
   const unsupported = [];
   for (const [key, value] of Object.entries(desired)) {
-    if (JSON.stringify(before[key]) === JSON.stringify(value)) continue;
+    if (equal(before[key],value)) continue;
+    // Management calculates these maps from the individual template fields.
+    // They must agree on GET after PATCH but are never PATCH parameters.
+    if (endpoint === 'config/auth' && derived.has(key)) {
+      const prefix = key.split('_custom_')[0].toUpperCase() + '_';
+      if (!value || Array.isArray(value) || typeof value !== 'object' ||
+        Object.entries(value).some(([k,v]) => !k.startsWith(prefix) || typeof v !== 'boolean' ||
+          (v !== before[key]?.[k] && (!allowed.includes(k.toLowerCase()) || !Object.hasOwn(desired,k.toLowerCase())))))
+        unsupported.push(key);
+      continue;
+    }
     if (!allowed.includes(key)) {
       unsupported.push(key);
       continue;
     }
-    if (isMasked(value))
-      throw new Error(`Masked configuration cannot be restored: ${key}`);
-    patch[key] = value;
+    if (isMasked(value)) unsupported.push(key);
+    else patch[key] = value;
   }
-  if (unsupported.length)
-    throw new Error(
-      `Configuration requires manual migration: ${unsupported.join(', ')}`,
-    );
+  if (unsupported.length) throw new ConfigurationPlanError(unsupported);
+  return patch;
+}
+
+async function applyConfig(target, endpoint, desired, allowed, request = management, { writeOnly = {} } = {}) {
+  if (endpoint === 'config/auth' && Object.hasOwn(desired, 'smtp_pass'))
+    throw new Error('SMTP password must be supplied separately');
+  const before = await request(target, endpoint);
+  const patch = planConfig(endpoint,before,desired,allowed,writeOnly);
+  const secretFields = Object.keys(writeOnly);
   if (Object.keys(patch).length)
     await request(target, endpoint, { method: 'PATCH', body: patch });
   const after = await request(target, endpoint);
   const differences = Object.keys(desired).filter(
-    (k) => JSON.stringify(desired[k]) !== JSON.stringify(after[k]),
+    (k) => !equal(desired[k],after[k]),
   );
   if (differences.length)
     throw new ConfigurationVerificationError(differences, Object.keys(patch));
@@ -102,4 +119,4 @@ async function applyConfig(
     fields_updated: Object.keys(patch),
   };
 }
-module.exports = { management, applyConfig, ConfigurationVerificationError };
+module.exports = { planConfig, ConfigurationPlanError, management, applyConfig, ConfigurationVerificationError };

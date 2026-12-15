@@ -50,6 +50,14 @@ const baseline = `CREATE SCHEMA auth;
  ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon,authenticated;
  ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO anon,authenticated;`;
 const fixture = `${baseline}
+ CREATE SCHEMA private;
+ CREATE SCHEMA "Tenant SQL";
+ CREATE TABLE public.profiles(id int);
+ CREATE FUNCTION private.new_profile() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN INSERT INTO public.profiles VALUES(new.id); RETURN new; END';
+ CREATE TRIGGER new_profile AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION private.new_profile();
+ CREATE FUNCTION "Tenant SQL"."New ""User"""() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN new; END';
+ CREATE TRIGGER "when created" AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION "Tenant SQL"."New ""User"""();
+ ALTER TABLE auth.users DISABLE TRIGGER "when created";
  CREATE TABLE public.nodes(id int PRIMARY KEY,parent_id int,link text,payload json);
  INSERT INTO public.nodes VALUES(1,2,'https://source.supabase.co/storage/v1/object/public/assets/page.html','{"link":"https://source.supabase.co/x"}'),(2,1,'source','{"keep":"source"}');
  ALTER TABLE public.nodes ADD CONSTRAINT nodes_parent_fk FOREIGN KEY(parent_id) REFERENCES public.nodes(id);
@@ -124,6 +132,16 @@ const fixture = `${baseline}
     };
     const result = await restore(args);
     assert.equal(result.verified, true);
+    assert.equal(result.triggers_verified,2);
+    assert.equal(sql('destination','SELECT count(*) FROM storage.buckets;').trim(),'0');
+    assert.equal(sql('destination','SELECT count(*) FROM storage.objects;').trim(),'0');
+    await restore({...args,verifyOnly:true,expectedSchema:result.schemaDigest});
+    assert.equal(sql('destination',"BEGIN; INSERT INTO auth.users VALUES(3); SELECT count(*) FROM public.profiles WHERE id=3; ROLLBACK;").trim(),'1');
+    assert.equal(sql('destination',"SELECT tgenabled FROM pg_trigger WHERE tgname='when created';").trim(),'D');
+    sql('destination','ALTER TABLE auth.users DISABLE TRIGGER new_profile;');
+    await assert.rejects(restore({...args,verifyOnly:true,expectedSchema:result.schemaDigest}),/SM001/);
+    sql('destination','ALTER TABLE auth.users ENABLE TRIGGER new_profile;');
+    console.log('PASS: real trigger state, profile creation, drift rejection and empty Storage before HTTP.');
     assert.equal(
       sql('destination', 'SELECT count(*) FROM auth.identities;').trim(),
       '1',
@@ -199,6 +217,7 @@ const fixture = `${baseline}
     const realFetch = global.fetch;
     let uploaded;
     let bucketUpdates = 0;
+    const createdBuckets = [];
     const buckets = [
       {
         id: 'assets',
@@ -221,11 +240,14 @@ const fixture = `${baseline}
         address.endsWith('/bucket') &&
         (!options.method || options.method === 'GET')
       )
-        return new Response(JSON.stringify(buckets), {
+        return new Response(JSON.stringify(createdBuckets), {
           status: 200,
           headers: { 'content-type': 'application/json' },
         });
-      if (address.includes('/bucket/') && options.method === 'PUT') {
+      if (address.endsWith('/bucket') && options.method === 'POST') {
+        const b=buckets.find(b=>b.id===JSON.parse(options.body).id);
+        createdBuckets.push(b);
+        sql('destination',`INSERT INTO storage.buckets(id,name,public) VALUES('${b.id}','${b.name}',${b.public});`);
         bucketUpdates++;
         return new Response('{}');
       }
@@ -236,7 +258,10 @@ const fixture = `${baseline}
           'text/html; charset=utf-8',
         );
         uploaded = Buffer.from(options.body);
-        return new Response('{}');
+        assert.equal(options.headers['x-upsert'],'false');
+        const Id='00000000-0000-0000-0000-000000000002';
+        sql('destination',`INSERT INTO storage.objects(id,bucket_id,name,metadata) VALUES('${Id}','assets','page.html','{"size":${uploaded.length},"cacheControl":"no-cache","mimetype":"text/html; charset=utf-8"}');`);
+        return new Response(JSON.stringify({Id}));
       }
       if (address.includes('/object/authenticated/'))
         return new Response(uploaded);
@@ -244,7 +269,7 @@ const fixture = `${baseline}
     };
     try {
       const r = await storage({
-        backupPath: root,
+        backupPath: root,requireEmptyTarget:true,
         backupFilePath: file,
         targetProject: {
           targetUrl: 'https://destination.supabase.co',

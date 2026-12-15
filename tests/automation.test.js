@@ -224,3 +224,61 @@ test('storage-only restore checks database inventory even when the API sees no b
     }
   }),{exit:6});
 });
+
+test('read-only Auth planning catches unknown divergent fields before license or writes',async t=>{
+  const f=await scenario(t);
+  const {planConfig,ConfigurationPlanError}=require('../src/commands/restore/management');
+  assert.throws(()=>planConfig('config/auth',{key:false},{key:true},[]),ConfigurationPlanError);
+  const data=path.join(f.dir,'auth-settings.json');
+  const settings=JSON.parse(fs.readFileSync(data));
+  settings.settings.security_flag=true;
+  fs.writeFileSync(data,JSON.stringify(settings));
+  const filename=path.join(f.dir,'backup-manifest.json');
+  const m=JSON.parse(fs.readFileSync(filename));
+  m.files=await require('../src/automation/archive').inventory(f.dir);
+  fs.writeFileSync(filename,JSON.stringify(m));
+  let authorized=false;
+  f.deps.license=async()=>{authorized=true;};
+  for (const args of [f.restore,['check','--operation','restore',...f.restore.slice(1)]]) {
+    const {report}=await execute(args,f.env,f.deps);
+    assert.equal(report.exitCode,6);
+    assert.deepEqual(report.errors,[{code:'CONFIG_INCOMPATIBLE',fields:['unknown_field']}]);
+  }
+  assert.equal(authorized,false);
+});
+
+test('resume binds plan, license, destination and backup and skips only revalidated stages',async t=>{
+  const f=await scenario(t);
+  let writes=0;
+  f.deps.management=async()=>({smtp_host:'mail.invalid'});
+  f.deps.restoreSteps={authSettings:async()=>{writes++;return {success:true,verified:true};},
+    realtimeSettings:async()=>{throw Error(password);}};
+  const first=(await execute(f.restore,f.env,f.deps)).report;
+  assert.equal(first.exitCode,1);
+  assert.equal(first.errors[0].detail.stage,'realtimeSettings');
+  assert.ok(!JSON.stringify(first).includes(password));
+  const args=[...f.restore,'--resume',first.restoreId];
+  const blocked = async (argv=args,env=f.env) => assert.equal((await execute(argv,env,f.deps)).report.exitCode,6);
+  await blocked(args,{...f.env,SMOONB_LICENSE_KEY:'other'});
+  const other='c'.repeat(20);
+  await blocked(args.map(k=>k===target?other:k),{...f.env,SUPABASE_PROJECT_ID:other});
+  f.config.restore.remapServiceUrls=false;f.save();
+  await blocked();
+  f.config.restore.remapServiceUrls=true;f.save();
+  const journal=path.join(f.root,first.restoreId,'journal.jsonl');
+  const bytes=fs.readFileSync(journal,'utf8');
+  assert.ok(!bytes.includes(f.env.SMOONB_LICENSE_KEY) && !bytes.includes(password));
+  fs.writeFileSync(journal,bytes.replace('done','other'));
+  await blocked();
+  fs.writeFileSync(journal,bytes);
+  f.deps.management=async()=>({smtp_host:'changed.invalid'});
+  await blocked();
+  f.deps.management=async()=>({smtp_host:'mail.invalid'});
+  f.deps.restoreSteps.realtimeSettings=async()=>({success:true,verified:true});
+  const result=(await execute(args,f.env,f.deps)).report;
+  assert.equal(result.exitCode,0);
+  assert.equal(result.components.authSettings.resumed,true);
+  assert.equal(writes,1);
+  await blocked();
+  assert.equal((await execute([...f.restore,'--resume','../outside'],f.env,f.deps)).report.exitCode,2);
+});

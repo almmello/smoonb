@@ -53,6 +53,10 @@ function summary(name, result) {
     entry.warnings = (result?.warnings || []).map(w=>({code:w.code,replicaRolePrologue:w.replicaRolePrologue}));
   }
   if (name === 'migrations') entry.file_count = result?.file_count;
+  if (name === 'database' && result?.triggerDigest) {
+    entry.triggerDigest = result.triggerDigest;
+    entry.triggers = result.triggers;
+  }
   if (result?.fileName) entry.fileName = result.fileName;
   return entry;
 }
@@ -120,7 +124,7 @@ async function inspectArchive(plan,context) {
     const backupFilePath = path.join(dir,selected.backupFile);
     if (c.database) {
       const {readDump,buildRestore} = require('../commands/restore/dump');
-      buildRestore(readDump(backupFilePath),{sourceProjectId:m.project_id,targetProjectId:context.projectId,
+      buildRestore(readDump(backupFilePath),{sourceProjectId:m.project_id,targetProjectId:context.projectId,triggerDigest:m.components.database.triggerDigest,
         remapUrls:plan.config.restore.remapServiceUrls});
     }
     if (c.storage) require('../commands/restore/steps/06-storage').storagePlan(dir,backupFilePath);

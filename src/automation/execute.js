@@ -1,6 +1,6 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { randomUUID } = require('node:crypto');
+const { openJournal } = require('./journal');
 const { configure, credentials, Failure } = require('./config');
 const { backup, inspectArchive } = require('./archive');
 const { preflight } = require('./preflight');
@@ -20,9 +20,11 @@ async function authorize(plan, validate) {
 function restoreSummary(results, report) {
   for (const [name,result] of Object.entries(results)) {
     report.components[name] = {status:result.status,verified:!!result.verified};
-    for (const key of ['total_files','buckets_count','remapped_files','functions_count','extensions_count','settings_count','fields_verified']) {
+    for (const key of ['tables','rows','triggers_verified','total_files','buckets_count','remapped_files','functions_count','extensions_count','settings_count','fields_verified']) {
       if (Number.isSafeInteger(result[key])) report.components[name][key] = result[key];
     }
+    if (result.resumed) report.components[name].resumed = true;
+    if (result.configuration_readback_verified) report.components[name].configuration_readback_verified = true;
     if (result.accepted_differences) {
       report.warnings.push('REALTIME_LIMITS_RETAINED');
       report.components[name].differences = result.accepted_differences;
@@ -31,24 +33,40 @@ function restoreSummary(results, report) {
     if (result.email_delivery_verified === false) report.warnings.push('SMTP_DELIVERY_NOT_VERIFIED');
   }
 }
-async function restore(plan,context,target,selected,auth,report,deps) {
-  const processDir = path.join(plan.directory,'restore-'+randomUUID());
-  await fs.mkdir(processDir,{mode:0o700});
-  report.restoreId = path.basename(processDir);
+async function restore(plan,context,selected,auth,report,deps,env) {
   const lock = path.join(plan.directory,'.restore-'+context.projectId+'.lock');
   try { await fs.mkdir(lock); } catch { throw new Failure(6,'DESTINATION_LOCKED'); }
   try {
-    const results = await runRestore({
-      processDir,selectedBackup:selected,targetProject:target,components:plan.components,
-      postgresMajor:context.postgresMajor, remapUrls:plan.config.restore.remapServiceUrls,
-      realtimeLimits:plan.config.restore.realtimeLimits,
-      requireEmptyTarget:plan.config.restore.requireEmptyTarget,
-    },deps.restoreSteps,{prepareAuthConfig:async()=>auth});
-    restoreSummary(results,report);
-  } catch {
-    const progress = JSON.parse(await fs.readFile(path.join(processDir,'report.json'),'utf8'));
-    restoreSummary(progress.results,report);
-    throw new Failure(1,'RESTORE_STOPPED',[progress.failed_component]);
+    let journal;
+    if (plan.resume) journal = openJournal(plan,context,selected,env.SMOONB_LICENSE_KEY);
+    const target = await preflight(plan,context,report,deps,auth,journal,selected);
+    await authorize(plan,deps.license || license);
+    journal ??= openJournal(plan,context,selected,env.SMOONB_LICENSE_KEY);
+    const processDir = journal.dir;
+    report.restoreId = journal.id;
+    if (plan.resume) {
+      const prior = path.join(processDir,'report.json');
+      await fs.copyFile(prior,path.join(processDir,'attempt-'+require('node:crypto').randomUUID()+'.json'));
+      journal.append({type:'resume'});
+    }
+    try {
+      const results = await runRestore({
+        journal,processDir,selectedBackup:selected,targetProject:target,components:plan.components,
+        postgresMajor:context.postgresMajor, remapUrls:plan.config.restore.remapServiceUrls,
+        realtimeLimits:plan.config.restore.realtimeLimits,
+        requireEmptyTarget:plan.config.restore.requireEmptyTarget,
+      },deps.restoreSteps,{prepareAuthConfig:async()=>auth});
+      restoreSummary(results,report);
+      journal.append({type:'completed'});
+    } catch {
+      const progress = JSON.parse(await fs.readFile(path.join(processDir,'report.json'),'utf8'));
+      restoreSummary(progress.results,report);
+      journal.append({type:'failed',stage:progress.failed_component});
+      report.recovery = {restoreId:journal.id,requiresRevalidation:true};
+      const failure = new Failure(1,'RESTORE_STOPPED',[progress.failed_component]);
+      failure.detail = progress.error;
+      throw failure;
+    }
   } finally { await fs.rmdir(lock); }
 }
 
@@ -73,18 +91,20 @@ async function execute(argv,env=process.env,deps={}) {
         } catch { throw new Failure(2,'AUTH_INPUT_REQUIRED',['SUPABASE_SMTP_PASSWORD']); }
       }
     }
-    const target = await preflight(plan,context,report,deps);
-    if (!plan.check) {
-      await authorize(plan,deps.license || license);
-      if (plan.restore) await restore(plan,context,target,selected,auth,report,deps);
-      else await backup(plan,context,report,deps.backupSteps);
+    if (!plan.check && plan.restore) await restore(plan,context,selected,auth,report,deps,env);
+    else {
+      await preflight(plan,context,report,deps,auth);
+      if (!plan.check) {
+        await authorize(plan,deps.license || license);
+        await backup(plan,context,report,deps.backupSteps);
+      }
     }
     report.status = report.warnings.length ? 'success_with_warnings' : 'success';
     report.exitCode = 0;
   } catch (error) {
     const failure = error instanceof Failure ? error : new Failure(7,'UNEXPECTED_ERROR');
     if (failure.exit === 1) report.status = 'incomplete';
-    report.errors.push({code:failure.message,fields:failure.fields});
+    report.errors.push({code:failure.message,fields:failure.fields,...(failure.detail?{detail:failure.detail}:{})});
     report.exitCode = failure.exit;
   }
   report.durationSeconds = (Date.now()-started)/1000;

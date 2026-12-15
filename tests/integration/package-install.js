@@ -93,11 +93,11 @@ async function inspect(cwd, expectedLock, version) {
       const allowScripts = scenario === 'default-policy' ? {} : { [`file:${packed.artifact.replace(/\\/g, '/')}`]: true };
       await fs.writeFile(path.join(consumer, 'package.json'), JSON.stringify({ name: `smoonb-${scenario}-test`, version: '1.0.0', private: true, allowScripts }));
       if (scenario === 'upgrade') {
-        console.log('Installing published 1.0.16 before upgrade...');
-        await install('smoonb@1.0.16', consumer, false);
+        console.log('Installing published 1.1.0 before upgrade...');
+        await install('smoonb@1.1.0', consumer, false);
         const baselineDevToolsPresent = await fs.stat(path.join(consumer, 'node_modules/smoonb/node_modules/eslint/package.json')).then(() => true, () => false);
         assert.equal(baselineDevToolsPresent,false);
-        console.log(JSON.stringify({ baselineVersion:'1.0.16', baselineDevToolsPresent }));
+        console.log(JSON.stringify({ baselineVersion:'1.1.0', baselineDevToolsPresent }));
       }
       console.log(`Installing packed release (${scenario}, ignore-scripts=false)...`);
       await install(packed.artifact, consumer, true, scenario !== 'default-policy');

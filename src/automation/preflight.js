@@ -2,7 +2,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { runSql } = require('../commands/restore/pg');
-const { management } = require('../commands/restore/management');
+const {diagnostic} = require('../commands/restore/diagnostic');
+const { management, planConfig, ConfigurationPlanError } = require('../commands/restore/management');
 const { managed } = require('../commands/restore/dump');
 const { runSupabase } = require('../utils/supabaseCli');
 const { childEnv } = require('../utils/childEnv');
@@ -64,7 +65,7 @@ async function storageRead(target) {
   if (!response.ok) throw new Error();
   return response.json();
 }
-async function preflight(plan, context, report, deps = {}) {
+async function preflight(plan, context, report, deps = {}, auth, journal, selected) {
   const {components:c,restore} = plan;
   const target = { targetProjectId:context.projectId, targetUrl:context.supabaseUrl,
     targetAccessToken:context.accessToken, targetDatabaseUrl:context.databaseUrl, targetServiceKey:context.supabaseServiceKey };
@@ -79,7 +80,7 @@ async function preflight(plan, context, report, deps = {}) {
     } catch { throw new Failure(4,'DATABASE_PROBE_FAILED'); }
     if (result.major !== context.postgresMajor) throw new Failure(6,'SERVER_VERSION_MISMATCH');
     if (!result.connect || result.readable === false || result.create === false) throw new Failure(4,'DATABASE_PERMISSION_DENIED');
-    if (restore && (c.database || c.storage) && result.occupied !== false) throw new Failure(6,'DESTINATION_NOT_EMPTY');
+    if (restore && (c.database || c.storage) && result.occupied !== false && !journal?.done.database && !journal?.buckets.size) throw new Failure(6,'DESTINATION_NOT_EMPTY');
     checks.postgresMajor = result.major;
   }
   for (const [needed,endpoint] of [[c.auth || c.authSettings,'config/auth'],[c.realtime || c.realtimeSettings,'config/realtime'],
@@ -88,7 +89,24 @@ async function preflight(plan, context, report, deps = {}) {
     try {
       const data = await (deps.management || management)(target,endpoint);
       if (endpoint.startsWith('config/') ? (!data || typeof data!=='object' || Array.isArray(data) || !Object.keys(data).length) : !Array.isArray(data)) throw new Error();
-      if (restore && endpoint==='functions' && data.length) throw new Failure(6,'DESTINATION_FUNCTIONS_EXIST');
+      if (restore && endpoint==='config/auth' && auth) {
+        try {
+          const patch = planConfig(endpoint,data,auth.desired,require('../commands/restore/auth-fields.json'),auth.writeOnly);
+          if (journal?.done.authSettings && Object.keys(patch).some(k=>k!=='smtp_pass'))
+            throw new Failure(6,'AUTH_CHANGED');
+          checks.authPlan = 'compatible';
+        } catch (e) {
+          if (!(e instanceof ConfigurationPlanError)) throw e;
+          const detail=diagnostic(e,'authSettings');
+          throw new Failure(6,detail.code,detail.fields);
+        }
+      }
+      if (restore && endpoint==='functions' && journal?.done.edgeFunctions) {
+        const expected=selected.manifest.components.edge_functions.functions;
+        if (expected.length!==data.length || expected.some(f=>!data.some(r=>r.slug===f.slug && r.verify_jwt===f.verify_jwt && r.status==='ACTIVE')) ||
+            (data.length && require('../commands/restore/steps/04-edge-functions').fingerprint(data)!==journal.done.edgeFunctions.fingerprint))
+          throw new Failure(6,'FUNCTIONS_CHANGED');
+      } else if (restore && endpoint==='functions' && data.length) throw new Failure(6,'DESTINATION_FUNCTIONS_EXIST');
       checks[endpoint] = 'readable';
     } catch (err) {
       if (err instanceof Failure) throw err;
@@ -99,12 +117,28 @@ async function preflight(plan, context, report, deps = {}) {
     try {
       const buckets = await (deps.storage || storageRead)(target);
       if (!Array.isArray(buckets)) throw new Error();
-      if (restore && buckets.length) throw new Failure(6,'DESTINATION_BUCKETS_EXIST');
+      if (restore && journal?.resuming) {
+        const storage = require('../commands/restore/steps/06-storage');
+        const inventory=storage.storagePlan(selected.path,path.join(selected.path,selected.backupFile));
+        try { await storage.verifyReceipts(inventory,target,journal,buckets,context.postgresMajor,plan.config.restore.remapServiceUrls); }
+        catch { throw new Failure(6,'STORAGE_CHANGED'); }
+      } else if (restore && buckets.length) throw new Failure(6,'DESTINATION_BUCKETS_EXIST');
       checks.storage = 'readable';
     } catch (err) {
       if (err instanceof Failure) throw err;
       throw new Failure(4,'STORAGE_READ_FAILED');
     }
+  }
+  if (journal?.done.database) {
+    try {
+      await require('../commands/restore/steps/03-database')({
+        backupFilePath:path.join(selected.path,selected.backupFile),targetDatabaseUrl:context.databaseUrl,
+        sourceProjectId:selected.projectId,targetProjectId:context.projectId,postgresMajor:context.postgresMajor,
+        remapUrls:plan.config.restore.remapServiceUrls,verifyOnly:true,
+        expectedSchema:journal.done.database.schemaDigest,
+      });
+      checks.databaseReverified = true;
+    } catch { throw new Failure(6,'RESTORED_DATABASE_CHANGED'); }
   }
   if (plan.check) report.warnings.push('LICENSE_NOT_VALIDATED','WRITE_ACCESS_NOT_TESTED');
   return target;

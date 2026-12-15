@@ -6,13 +6,18 @@ module.exports = async ({
   sourceProjectId,
   targetProjectId,
   remapUrls = true,
+  triggerDigest,
+  verifyOnly,
+  expectedSchema,
   postgresMajor = 17,
 }) => {
   const plan = buildRestore(readDump(backupFilePath), {
     sourceProjectId,
     targetProjectId,
-    remapUrls,
+    remapUrls,triggerDigest,verifyOnly,
   });
-  await runSql(targetDatabaseUrl, plan.sql, { postgresMajor });
-  return plan.summary;
+  const schemaDigest = (await runSql(targetDatabaseUrl, plan.sql, { postgresMajor })).split('\n').at(-1);
+  if (!/^[0-9a-f]{32}$/.test(schemaDigest) || (verifyOnly && schemaDigest !== expectedSchema))
+    throw new Error('Restored schema verification failed');
+  return {...plan.summary,schemaDigest};
 };

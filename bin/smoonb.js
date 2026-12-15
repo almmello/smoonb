@@ -137,7 +137,7 @@ ${chalk.cyan.bold(getT('help.commands.backupPostgresVersionInDashboardTitle'))}
 
 program
   .command('restore')
-  .addHelpText('after', 'Automation: --non-interactive --accept-terms --backup-id <id> --confirm-target <ref> [--config <file>] [--report json|text]')
+  .addHelpText('after', 'Automation: --non-interactive --accept-terms --backup-id <id> --confirm-target <ref> [--resume <restoreId>] [--config <file>] [--report json|text]')
   .description(() => {
     const getT = global.smoonbI18n?.t || t;
     return getT('help.commands.restoreDesc');

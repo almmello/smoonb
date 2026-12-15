@@ -1,4 +1,4 @@
-# Operação sem interação · 1.1.0
+# Operação sem interação · 1.1.1
 
 Use uma máquina persistente licenciada. Leia os [termos](../../LICENSE.pt-BR.md) antes de aceitá-los. Cada backup ou restauração passa pela validação normal, que pode vincular a licença e contabilizar a execução. Não use uma chave pessoal em runners temporários. A integração oficial com o GitHub e o licenciamento de automações ainda não estão ativos.
 
@@ -7,7 +7,7 @@ Use uma máquina persistente licenciada. Leia os [termos](../../LICENSE.pt-BR.md
 Configure as variáveis da **origem** em ambiente confiável. Copie o [exemplo completo](pt-BR.json) para smoonb.config.json, ajustando a referência opcional $schema para ./node_modules/smoonb/src/automation/schema.json. Sem --config são usados os padrões internos. O CLI não procura arquivos do projeto automaticamente.
 
 ```sh
-npm install --save-exact smoonb@1.1.0
+npm install --save-exact smoonb@1.1.1
 npx smoonb check --non-interactive --config smoonb.config.json
 npx smoonb backup --non-interactive --accept-terms --config smoonb.config.json
 ```
@@ -25,13 +25,23 @@ npx smoonb restore --non-interactive --accept-terms --config smoonb.config.json 
 
 A restauração automática aceita somente backups completos gerados com inventário no modo automático. Para backups anteriores, use o modo interativo. Mantenha os arquivos imutáveis durante a operação. Origens sem esquema de aplicação restaurável podem exigir preparação manual. A restauração de banco verifica objetos da aplicação, usuários de Auth e dados de Storage. Functions e Storage exigem destinos vazios para esses componentes. Ajustes específicos de configurações podem alterar um destino existente. A trava local funciona por destino no mesmo diretório de saída. Serialize execuções entre máquinas.
 
-A operação não tem uma transação única entre serviços. Consulte restore-*/report.json e os componentes do relatório. Se Auth concluiu e Realtime falhou, marque false em todos os demais campos de restore.components e repita check e restore somente para Realtime. Não repita gravações de banco concluídas. Para buckets parcialmente carregados, Functions parcialmente implantadas ou resultado incerto, use um projeto novo e um backup completo verificado. Antes de remover uma trava abandonada, confirme que a operação foi interrompida.
+### Recuperar uma execução incompleta
+
+Confira `errors[].detail`, o código de saída e `restore-*/report.json`. Guarde o diretório inteiro. Para uma falha registrada pela 1.1.1, repita os argumentos originais com o identificador retornado. Exemplo em PowerShell
+
+```powershell
+npx smoonb restore --non-interactive --accept-terms --config smoonb.config.json --backup-id $backupId --confirm-target $destino --resume $restoreId
+```
+
+Cada tentativa passa pelo licenciamento normal. Use a mesma versão, chave, configuração de restauração, destino, backup e diretório de saída. O diário local autenticado registra etapas e recibos. A retomada confere novamente dados, triggers, estrutura, Functions, configurações legíveis de Auth e objetos que já foram enviados, conforme as etapas concluídas. Ajustes de banco e Realtime podem ser reaplicados. Execute uma operação por destino, com a aplicação parada. Uma gravação sem recibo, processo encerrado à força, Functions parcialmente implantadas, trava abandonada ou divergência exige investigação. Se o estado for incerto, use outro destino vazio. Não edite o diário nem remova dados para forçar a retomada. Um restore incompleto da 1.1.0 não gera esse diário. Um backup completo da 1.1.0 com inventário pode ser usado em destino vazio.
+
+O check compara os campos graváveis de Auth com a API. Os mapas de personalização de e-mail são calculados pelo serviço e conferidos após o PATCH. Teste a entrega de e-mail separadamente. O SQL verifica definições e estado dos triggers da aplicação, inclusive em tabelas gerenciadas. A etapa Storage cria buckets e arquivos pela API, confere o SHA-256 e depois reconcilia ID, proprietário, data de criação e metadados do usuário nas linhas dos uploads. Esse último ajuste por SQL é uma exceção à [recomendação de somente leitura do Supabase](https://supabase.com/docs/guides/storage/schema/design). Depende da versão e das permissões do serviço. Falhas interrompem a execução. Valide as políticas de acesso antes de liberar a aplicação.
 
 ## Configuração e credenciais
 
 [JSON Schema](../../src/automation/schema.json) · [Exemplo completo](pt-BR.json). O arquivo exige configVersion 1. Chaves desconhecidas e tipos inválidos falham. --report e --output-dir têm precedência sobre SMOONB_REPORT e SMOONB_OUTPUT_DIR, depois output.report e output.directory e por fim json e ./backups. Caminhos relativos usam o diretório de execução. language aceita en (padrão) ou pt-BR para resumos humanos. O JSON utiliza códigos estáveis.
 
-Os componentes remotos de backup vêm ligados. databaseSeparated inclui schema, dados e roles. Storage exige database para conferir o inventário. Migrations e custom roles são exportações auxiliares, sem etapa independente de restauração. O banco inclui linhas de Auth e metadados de Storage. Restaurar só configurações de Auth não importa usuários. localEnvironment e supabaseTemp aceitam somente false. A automação não mapeia, copia nem grava .env ou .env.local e não envia telemetria. Nunca inclua credenciais no arquivo de configuração ou em opções do terminal.
+Os componentes remotos de backup vêm ligados. databaseSeparated inclui schema, dados e roles. Storage exige database para conferir o inventário. Migrations e custom roles são exportações auxiliares, sem etapa independente de restauração. O banco restaura as linhas de Auth. Os registros de Storage no dump servem de inventário para a etapa de Storage. Restaurar só configurações de Auth não importa usuários. localEnvironment e supabaseTemp aceitam somente false. A automação não mapeia, copia nem grava .env ou .env.local e não envia telemetria. Nunca inclua credenciais no arquivo de configuração ou em opções do terminal.
 
 | Variável | Quando usar |
 |---|---|
@@ -43,7 +53,7 @@ Os componentes remotos de backup vêm ligados. databaseSeparated inclui schema, 
 | NEXT_PUBLIC_SUPABASE_URL | Opcional para Storage. Derivada da referência do projeto e conferida quando fornecida |
 | SUPABASE_SMTP_PASSWORD | Restore ou check de Auth com SMTP personalizado |
 
-Não é necessária chave anônima. Use credenciais de uma operação por processo. Os arquivos exportados contêm dados sensíveis como registros SQL, nomes de objetos e código de funções. A 1.1.0 não criptografa nem envia o backup a um provedor externo.
+Não é necessária chave anônima. Use credenciais de uma operação por processo. Os arquivos exportados contêm dados sensíveis como registros SQL, nomes de objetos e código de funções. A 1.1.1 não criptografa nem envia o backup a um provedor externo.
 
 Os seis campos de restore.components vêm ligados. Desligue explicitamente os componentes ausentes ou indesejados. remapServiceUrls usa true por padrão. requireEmptyTarget e rejectIncompleteBackup não podem ser desligados. realtimeLimits usa strict. A escolha keep-destination aceita somente limites positivos de capacidade conhecidos, confirmados em nova leitura. Diferenças funcionais ou de segurança falham. A aceitação da senha SMTP pela API não comprova entrega de e-mail.
 

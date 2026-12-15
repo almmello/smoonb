@@ -1,6 +1,6 @@
 # Supa Moonbase (smoonb)
 
-**Automação 1.1.0** · [Guia sem interação](docs/automation/pt-BR.md) · [Exemplo](docs/automation/pt-BR.json) · [JSON Schema](src/automation/schema.json)
+**Automação 1.1.1** · [Guia sem interação](docs/automation/pt-BR.md) · [Exemplo](docs/automation/pt-BR.json) · [JSON Schema](src/automation/schema.json)
 
 Use `npx smoonb check --non-interactive` antes da execução em uma máquina persistente licenciada. O mapeamento e as cópias de ambiente local e os prompts descritos abaixo se aplicam ao uso interativo.
 
@@ -698,7 +698,7 @@ Desde a 1.0.16, a distribuição também incorpora a árvore JavaScript de execu
 
 O backup usa diretórios temporários para SQL, roles, Functions e migrations, preserva os arquivos do projeto e retorna código 1/status incomplete quando um componente solicitado falha. Os arquivos concluídos ficam disponíveis, mas o conjunto não deve ser tratado como completo. Desde a 1.0.14, cada valor confirmado é salvo imediatamente em `.env.local`, antes da exportação, para não ser perdido em falhas ou cancelamentos. As demais configurações são preservadas. O backup guarda o arquivo anterior ao mapeamento em `env/.env.local.before` e a configuração usada em `env/.env.local`. A licença digitada também é salva antes da validação.
 
-Após publicação, no Sicoop execute `npm install --save-exact smoonb@1.1.0`, confira `npx smoonb --version` e execute um novo backup. A versão 0.0.60 não consulta o validador e não pode ser bloqueada remotamente. Não reutilize um backup incompleto como se fosse completo.
+Após publicação, no Sicoop execute `npm install --save-exact smoonb@1.1.1`, confira `npx smoonb --version` e execute um novo backup. A versão 0.0.60 não consulta o validador e não pode ser bloqueada remotamente. Não reutilize um backup incompleto como se fosse completo.
 
 Na 1.0.13, bancos sem histórico de migrations concluem essa etapa com zero arquivos. Falhas reais de conexão/permissão continuam produzindo backup incompleto, sempre com resumo de todas as etapas.
 
@@ -730,7 +730,7 @@ npm run build
 npm run test:package
 npm run pack:release
 # Após conferir os testes e o artefato, publique manualmente:
-npm publish ./smoonb-1.1.0.tgz
+npm publish ./smoonb-1.1.1.tgz
 ```
 
 `pack:release` cria uma pasta temporária, instala apenas os módulos portáteis de produção com versões fixadas e scripts desativados, e executa `npm pack` nessa pasta. Os hooks necessários à instalação permanecem no pacote final. Os binários opcionais nativos ficam fora do bundle e têm versões exatas para instalação no sistema de destino. O empacotamento não reescreve nem limpa o lock ou node_modules do repositório. `npm pack` ou `npm publish` diretamente no checkout é recusado para evitar uma distribuição sem essa preparação; publique o tarball gerado.
@@ -739,4 +739,4 @@ npm publish ./smoonb-1.1.0.tgz
 
 O npm 12 bloqueia scripts de instalação de dependências por padrão. A integração testa também essa política e permite explicitamente somente a versão testada do smoonb nos projetos temporários para verificar os hooks. Não altera a política de scripts do usuário. Os módulos de execução e o CLI Supabase incluído funcionam nas duas condições; os hooks bloqueados afetam somente a mensagem de instalação e a proteção contra instalação global.
 
-Esta versão não corrige conflitos de peers ou requisitos de Node do projeto consumidor. Atualize com `npm install --save-exact smoonb@1.1.0` e trate separadamente os requisitos de Node, ESLint e Next.js da aplicação.
+Esta versão não corrige conflitos de peers ou requisitos de Node do projeto consumidor. Atualize com `npm install --save-exact smoonb@1.1.1` e trate separadamente os requisitos de Node, ESLint e Next.js da aplicação.

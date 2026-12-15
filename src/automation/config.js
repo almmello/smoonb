@@ -38,7 +38,7 @@ function configure(argv, env) {
   let values;
   try {
     const types = { 'non-interactive':'boolean', 'accept-terms':'boolean', config:'string',
-      operation:'string', 'backup-id':'string', 'confirm-target':'string', report:'string', 'output-dir':'string' };
+      resume:'string', operation:'string', 'backup-id':'string', 'confirm-target':'string', report:'string', 'output-dir':'string' };
     const options = Object.fromEntries(Object.entries(types).map(([k,type]) => [k,{type}]));
     const result = parseArgs({ args, options, tokens:true });
     requireValid(new Set(result.tokens.map(t=>t.name)).size === result.tokens.length, 'DUPLICATE_ARGUMENT');
@@ -65,11 +65,14 @@ function configure(argv, env) {
   const components = restore ? config.restore.components : config.backup;
   requireValid(Object.values(components).some(Boolean),'NO_COMPONENTS');
   const backupId = values['backup-id'];
+  const resume = values.resume;
+  if (resume !== undefined) requireValid(restore && !check &&
+    /^restore-[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(resume),'INVALID_RESUME',['--resume']);
   if (restore) {
     requireValid(/^backup-[a-zA-Z0-9_-]+$/.test(backupId || ''),'INVALID_BACKUP_ID',['--backup-id']);
     requireValid(values['confirm-target'],'TARGET_CONFIRMATION_REQUIRED',['--confirm-target']);
   }
-  return { command, operation, check, restore, config, components, backupId, report,
+  return { command, operation, check, restore, config, components, backupId, resume, report,
     directory:path.resolve(directory), confirmTarget:values['confirm-target'] };
 }
 

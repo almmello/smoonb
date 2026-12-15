@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.1] - 2026-12-15
+
+- Restore and verify application triggers across schemas, including Auth triggers calling private functions. New database backups include a catalog fingerprint. Completed 1.1.0 automation backups remain supported.
+- Check Auth compatibility before writes, send writable SMTP and mail templates together and verify computed maps by readback. Keep email delivery explicitly unverified.
+- Create Storage resources through the API, separate from database import. Check upload receipts, downloaded content and metadata. See the automation guide for ownership migration limitations.
+- Add authenticated local recovery with `restore --resume <restoreId>`, live revalidation, atomic reports and sanitized component diagnostics. Recovery requires a recorded failure and the original plan.
+
 ## [1.1.0] - 2026-12-15
 
 - Add explicit non-interactive backup, restore and read-only check with versioned configuration, bilingual examples, JSON reports and documented exit codes.
