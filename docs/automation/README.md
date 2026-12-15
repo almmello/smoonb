@@ -1,18 +1,18 @@
-# Non-interactive operation · 1.1.1
+# Non-interactive operation · 1.1.2
 
-Run on a persistent licensed machine. Read the [terms](../../LICENSE) before accepting them. Each backup/restore uses the normal license check, which can bind the installation and count against usage. Do not use a personal machine key on an ephemeral hosted runner. No automation license or GitHub integration is enabled by this release.
+Run on a persistent licensed machine. Read the [terms](../../LICENSE) before accepting them. Each backup/restore uses the normal license check, which can bind the installation and count against usage. Do not use a personal machine key on an ephemeral hosted runner. For the private pilot see [GitHub Actions](github/README.md). The following describes local mode.
 
 ## First backup
 
 Set the environment for the **source** in a secret manager or trusted shell. Start from [the English example](en.json) and copy it as smoonb.config.json, updating its optional $schema reference to ./node_modules/smoonb/src/automation/schema.json. Omit --config entirely for built-in defaults. The CLI does not auto-load project files.
 
 ```sh
-npm install --save-exact smoonb@1.1.1
+npm install --save-exact smoonb@1.1.2
 npx smoonb check --non-interactive --config smoonb.config.json
 npx smoonb backup --non-interactive --accept-terms --config smoonb.config.json
 ```
 
-The read-only check performs no license request or remote writes. It checks the Node major, bundled CLI version and Docker Engine when needed, available bytes and output access, selected API reads and PostgreSQL version/access in a read-only transaction. Docker may pull a missing client image. Read probes cannot establish all write permissions, delivery of email, quota availability or that disk space will suffice. Actual operations repeat preflight before authorization. Use Node LTS 22, 24 or 26. The CLI is pinned at 2.122.1. Docker is needed for SQL. Network access must allow the chosen services.
+The local read-only check performs no license request or remote writes. It checks the Node major, bundled CLI version and Docker Engine when needed, available bytes and output access, selected API reads and PostgreSQL version/access in a read-only transaction. Docker may pull a missing client image. Read probes cannot establish all write permissions, delivery of email, quota availability or that disk space will suffice. Actual operations repeat preflight before authorization. Use Node LTS 22, 24 or 26. The CLI is pinned at 2.122.1. Docker is needed for SQL. Network access must allow the chosen services.
 
 ## Restore
 
@@ -27,7 +27,7 @@ Automatic restore accepts completed inventory-bearing automation backups only. U
 
 ### Recovering a failed run
 
-Check the exit status, `errors[].detail` and `restore-*/report.json`. Keep the entire directory. For a recorded 1.1.1 failure, repeat the original command with the returned identifier.
+Check the exit status, `errors[].detail` and `restore-*/report.json`. Keep the entire directory. For a recorded 1.1.2 failure, repeat the original command with the returned identifier.
 
 ```powershell
 npx smoonb restore --non-interactive --accept-terms --config smoonb.config.json --backup-id $backupId --confirm-target $target --resume $restoreId
@@ -53,7 +53,7 @@ All remote backup switches default to true. databaseSeparated covers schema, dat
 | NEXT_PUBLIC_SUPABASE_URL | Optional for Storage, derived from and checked against the project ref |
 | SUPABASE_SMTP_PASSWORD | Auth restore/check when the backup requires custom SMTP |
 
-No anonymous key is required. Store credentials for a single operation per process. Protect output as sensitive data including SQL, user records, object names and function code. There is no built-in encryption or upload in 1.1.1.
+No anonymous key is required. Store credentials for a single operation per process. Protect output as sensitive data including SQL, user records, object names and function code. There is no built-in encryption or upload in 1.1.2.
 
 All six restore.components switches default to true. Set unneeded switches to false, including absent components. remapServiceUrls defaults to true. requireEmptyTarget and rejectIncompleteBackup cannot be disabled. realtimeLimits defaults to strict. keep-destination accepts only recognized positive capacity limits after a second verification. Security and functional differences always fail. SMTP acceptance does not verify email delivery.
 

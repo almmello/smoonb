@@ -1,18 +1,18 @@
-# Operação sem interação · 1.1.1
+# Operação sem interação · 1.1.2
 
-Use uma máquina persistente licenciada. Leia os [termos](../../LICENSE.pt-BR.md) antes de aceitá-los. Cada backup ou restauração passa pela validação normal, que pode vincular a licença e contabilizar a execução. Não use uma chave pessoal em runners temporários. A integração oficial com o GitHub e o licenciamento de automações ainda não estão ativos.
+Use uma máquina persistente licenciada. Leia os [termos](../../LICENSE.pt-BR.md) antes de aceitá-los. Cada backup ou restauração passa pela validação normal, que pode vincular a licença e contabilizar a execução. Não use uma chave pessoal em runners temporários. Consulte o [piloto privado do GitHub Actions](github/README.md). As instruções abaixo descrevem o modo local.
 
 ## Primeiro backup
 
 Configure as variáveis da **origem** em ambiente confiável. Copie o [exemplo completo](pt-BR.json) para smoonb.config.json, ajustando a referência opcional $schema para ./node_modules/smoonb/src/automation/schema.json. Sem --config são usados os padrões internos. O CLI não procura arquivos do projeto automaticamente.
 
 ```sh
-npm install --save-exact smoonb@1.1.1
+npm install --save-exact smoonb@1.1.2
 npx smoonb check --non-interactive --config smoonb.config.json
 npx smoonb backup --non-interactive --accept-terms --config smoonb.config.json
 ```
 
-O check não chama o validador nem grava no projeto remoto. Verifica Node, CLI incluído e Docker quando necessários, espaço livre em bytes, acesso ao diretório, leitura das APIs selecionadas, versão e acesso ao PostgreSQL em transação somente de leitura. O Docker pode baixar a imagem do cliente se estiver ausente. As verificações não comprovam todas as permissões de escrita, envio de e-mail, saldo de licença ou espaço suficiente para concluir a operação. Os comandos de execução repetem a verificação antes de autorizar. Use Node LTS 22, 24 ou 26. O Supabase CLI incluído está fixado em 2.122.1. As operações SQL exigem Docker.
+O check local não chama o validador nem grava no projeto remoto. Verifica Node, CLI incluído e Docker quando necessários, espaço livre em bytes, acesso ao diretório, leitura das APIs selecionadas, versão e acesso ao PostgreSQL em transação somente de leitura. O Docker pode baixar a imagem do cliente se estiver ausente. As verificações não comprovam todas as permissões de escrita, envio de e-mail, saldo de licença ou espaço suficiente para concluir a operação. Os comandos de execução repetem a verificação antes de autorizar. Use Node LTS 22, 24 ou 26. O Supabase CLI incluído está fixado em 2.122.1. As operações SQL exigem Docker.
 
 ## Restauração
 
@@ -27,7 +27,7 @@ A restauração automática aceita somente backups completos gerados com invent�
 
 ### Recuperar uma execução incompleta
 
-Confira `errors[].detail`, o código de saída e `restore-*/report.json`. Guarde o diretório inteiro. Para uma falha registrada pela 1.1.1, repita os argumentos originais com o identificador retornado. Exemplo em PowerShell
+Confira `errors[].detail`, o código de saída e `restore-*/report.json`. Guarde o diretório inteiro. Para uma falha registrada pela 1.1.1 ou posterior, repita os argumentos originais com o identificador retornado. Exemplo em PowerShell
 
 ```powershell
 npx smoonb restore --non-interactive --accept-terms --config smoonb.config.json --backup-id $backupId --confirm-target $destino --resume $restoreId
@@ -53,7 +53,7 @@ Os componentes remotos de backup vêm ligados. databaseSeparated inclui schema, 
 | NEXT_PUBLIC_SUPABASE_URL | Opcional para Storage. Derivada da referência do projeto e conferida quando fornecida |
 | SUPABASE_SMTP_PASSWORD | Restore ou check de Auth com SMTP personalizado |
 
-Não é necessária chave anônima. Use credenciais de uma operação por processo. Os arquivos exportados contêm dados sensíveis como registros SQL, nomes de objetos e código de funções. A 1.1.1 não criptografa nem envia o backup a um provedor externo.
+Não é necessária chave anônima. Use credenciais de uma operação por processo. Os arquivos exportados contêm dados sensíveis como registros SQL, nomes de objetos e código de funções. A 1.1.2 não criptografa nem envia o backup a um provedor externo.
 
 Os seis campos de restore.components vêm ligados. Desligue explicitamente os componentes ausentes ou indesejados. remapServiceUrls usa true por padrão. requireEmptyTarget e rejectIncompleteBackup não podem ser desligados. realtimeLimits usa strict. A escolha keep-destination aceita somente limites positivos de capacidade conhecidos, confirmados em nova leitura. Diferenças funcionais ou de segurança falham. A aceitação da senha SMTP pela API não comprova entrega de e-mail.
 

@@ -14,7 +14,7 @@
 const args = process.argv.slice(2);
 if (['backup', 'restore', 'check'].includes(args[0]) &&
     !args.includes('--help') && !args.includes('-h') &&
-    (args[0] === 'check' || args.includes('--non-interactive') || !process.stdin.isTTY)) {
+    (args[0] === 'check' || args.some(a=>a==='--auth' || a.startsWith('--auth=')) || args.includes('--non-interactive') || !process.stdin.isTTY)) {
   require('../src/automation/cli').main(args);
 } else runInteractive();
 
@@ -39,7 +39,7 @@ program
   .name('smoonb')
   .description('Complete Supabase backup and migration tool')
   .version(packageJson.version, '-v, --version', 'display version number')
-  .addHelpText('after', 'Automation: backup | restore | check --non-interactive --config <file> (see docs/automation)')
+  .addHelpText('after', 'Automation: backup | restore | check --non-interactive --config <file> [--auth github-oidc] (see docs/automation)')
   .addHelpText('before', () => {
     showBetaBanner();
     const getT = global.smoonbI18n?.t || t;

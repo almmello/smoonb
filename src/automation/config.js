@@ -38,13 +38,20 @@ function configure(argv, env) {
   let values;
   try {
     const types = { 'non-interactive':'boolean', 'accept-terms':'boolean', config:'string',
-      resume:'string', operation:'string', 'backup-id':'string', 'confirm-target':'string', report:'string', 'output-dir':'string' };
+      auth:'string', resume:'string', operation:'string', 'backup-id':'string', 'confirm-target':'string', report:'string', 'output-dir':'string' };
     const options = Object.fromEntries(Object.entries(types).map(([k,type]) => [k,{type}]));
     const result = parseArgs({ args, options, tokens:true });
     requireValid(new Set(result.tokens.map(t=>t.name)).size === result.tokens.length, 'DUPLICATE_ARGUMENT');
     values = result.values;
   } catch { throw new Failure(2, 'INVALID_ARGUMENTS'); }
   requireValid(values['non-interactive'], 'NON_INTERACTIVE_REQUIRED', ['--non-interactive']);
+  const oidc = values.auth === 'github-oidc';
+  requireValid(oidc || values.auth === undefined,'INVALID_AUTH',['--auth']);
+  if (oidc) {
+    requireValid(!env.SMOONB_LICENSE_KEY,'CONFLICTING_CREDENTIALS');
+    requireValid(env.GITHUB_ACTIONS === 'true' && env.ACTIONS_ID_TOKEN_REQUEST_TOKEN &&
+      env.ACTIONS_ID_TOKEN_REQUEST_URL,'GITHUB_OIDC_REQUIRED');
+  }
   const check = command === 'check';
   requireValid(check || values['accept-terms'], 'ACCEPT_TERMS_REQUIRED', ['--accept-terms']);
   requireValid(check || !Object.hasOwn(values,'operation'), 'CHECK_ONLY_OPTION', ['--operation']);
@@ -72,7 +79,7 @@ function configure(argv, env) {
     requireValid(/^backup-[a-zA-Z0-9_-]+$/.test(backupId || ''),'INVALID_BACKUP_ID',['--backup-id']);
     requireValid(values['confirm-target'],'TARGET_CONFIRMATION_REQUIRED',['--confirm-target']);
   }
-  return { command, operation, check, restore, config, components, backupId, resume, report,
+  return { command, oidc, operation, check, restore, config, components, backupId, resume, report,
     directory:path.resolve(directory), confirmTarget:values['confirm-target'] };
 }
 
@@ -82,7 +89,9 @@ function credentials(plan, env) {
   const needsApi = !!(c.auth || c.authSettings || c.edgeFunctions || c.realtime || c.realtimeSettings || (!restore && c.storage));
   const needsCli = !!(c.databaseSeparated || c.customRoles || c.migrations || c.edgeFunctions);
   const required = ['SUPABASE_PROJECT_ID'];
-  if (!plan.check) required.push('SMOONB_LICENSE_KEY');
+  if (!plan.check && !plan.oidc) required.push('SMOONB_LICENSE_KEY');
+  if (plan.oidc && restore && !plan.check)
+    requireValid(/^[a-f0-9]{64}$/.test(env.SMOONB_JOURNAL_KEY || ''),'JOURNAL_KEY_REQUIRED',['SMOONB_JOURNAL_KEY']);
   if (needsDb) required.push('SUPABASE_DB_URL','SUPABASE_POSTGRES_MAJOR');
   if (needsApi) required.push('SUPABASE_ACCESS_TOKEN');
   if (c.storage) required.push('SUPABASE_SERVICE_ROLE_KEY');

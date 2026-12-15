@@ -140,7 +140,8 @@ async function preflight(plan, context, report, deps = {}, auth, journal, select
       checks.databaseReverified = true;
     } catch { throw new Failure(6,'RESTORED_DATABASE_CHANGED'); }
   }
-  if (plan.check) report.warnings.push('LICENSE_NOT_VALIDATED','WRITE_ACCESS_NOT_TESTED');
+  if (plan.check && !plan.oidc) report.warnings.push('LICENSE_NOT_VALIDATED');
+  if (plan.check) report.warnings.push('WRITE_ACCESS_NOT_TESTED');
   return target;
 }
 module.exports = {preflight,sqlProbe};

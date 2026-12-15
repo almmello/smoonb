@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.2] - 2026-12-15
+
+- Add explicit --auth github-oidc for non-interactive check, backup and restore in the private pilot. Keep machine licensing separate. Require independent journal authentication for OIDC recovery.
+- Provide [Ubuntu workflows](docs/automation/github/README.md) with environment secrets, scheduled backup, signed encrypted artifacts, verified manual restore and bounded Storage recovery. Deployment and repository enrollment are separate from npm publication.
+- Pin checkout and setup-node by commit in compatibility CI.
+
 ## [1.1.1] - 2026-12-15
 
 - Restore and verify application triggers across schemas, including Auth triggers calling private functions. New database backups include a catalog fingerprint. Completed 1.1.0 automation backups remain supported.

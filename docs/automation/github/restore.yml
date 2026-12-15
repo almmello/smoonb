@@ -1,0 +1,103 @@
+name: Smoonb restore
+on:
+  workflow_dispatch:
+    inputs:
+      run_id: {description: 'Successful backup run ID', required: true, type: string}
+      artifact_id: {description: 'Immutable artifact ID', required: true, type: string}
+      backup_id: {description: 'Exact backup ID', required: true, type: string}
+      target: {description: 'Confirm destination project ref', required: true, type: string}
+permissions: {}
+concurrency:
+  group: smoonb-restore
+  cancel-in-progress: false
+jobs:
+  restore:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    environment: restore
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    env:
+      SUPABASE_PROJECT_ID: ${{ vars.SUPABASE_PROJECT_ID }}
+      SUPABASE_POSTGRES_MAJOR: '${{ vars.SUPABASE_POSTGRES_MAJOR }}'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: |
+          mkdir "$RUNNER_TEMP/smoonb"
+          cd "$RUNNER_TEMP/smoonb"
+          npm install --no-audit --no-fund --save-exact smoonb@1.1.2
+          echo "$RUNNER_TEMP/smoonb/node_modules/.bin" >> "$GITHUB_PATH"
+      - run: sudo apt-get update -qq && sudo apt-get install -y age
+      - name: Check origin, workflow, immutable artifact and target
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run_id }}
+          ART: ${{ inputs.artifact_id }}
+          ID: ${{ inputs.backup_id }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET" = "$SUPABASE_PROJECT_ID" && "$TARGET" =~ ^[a-z0-9]{20}$ ]]
+          [[ "$ID" =~ ^backup-[a-zA-Z0-9_-]+$ && "$ART" =~ ^[0-9]+$ && "$RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" | jq -e --arg repo "$GITHUB_REPOSITORY" '
+            .conclusion=="success" and .head_branch=="main" and .path==".github/workflows/backup.yml" and
+            .head_repository.full_name==$repo and (.event=="workflow_dispatch" or .event=="schedule")'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ART" | jq -e --arg id "$ID" --arg run "$RUN" '
+            (.expired==false and .name==$id and (.workflow_run.id|tostring)==$run)'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ inputs.artifact_id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.run_id }}
+          path: sealed
+          merge-multiple: true
+      - name: Verify signature before decryption
+        env:
+          ID: ${{ inputs.backup_id }}
+          RUN: ${{ inputs.run_id }}
+          AGE_IDENTITY_B64: ${{ secrets.AGE_IDENTITY_B64 }}
+          VERIFY_KEY_B64: ${{ secrets.VERIFY_KEY_B64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf %s "$VERIFY_KEY_B64" | base64 -d > "$RUNNER_TEMP/verify"
+          printf '%s\n' "$RUN" "$ID" "$(sha256sum sealed/data.age)" > "$RUNNER_TEMP/hash"
+          openssl pkeyutl -verify -rawin -pubin -inkey "$RUNNER_TEMP/verify" -sigfile sealed/signature -in "$RUNNER_TEMP/hash"
+          mkdir -m 700 backups
+          age --decrypt -i <(printf %s "$AGE_IDENTITY_B64" | base64 -d) sealed/data.age | tar -C backups --no-same-owner --no-same-permissions -xf - -- "$ID"
+      - name: Run restore
+        id: run
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_SMTP_PASSWORD: ${{ secrets.SUPABASE_SMTP_PASSWORD }}
+          SMOONB_JOURNAL_KEY: ${{ secrets.SMOONB_JOURNAL_KEY }}
+          ID: ${{ inputs.backup_id }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          set -euo pipefail
+          umask 077
+          rc=0
+          smoonb restore --non-interactive --auth github-oidc --report json --accept-terms --backup-id "$ID" --confirm-target "$TARGET" < /dev/null > result.json || rc=$?
+          jq '{version,status,exitCode,backupId,restoreId,components,errors,warnings,checks}' result.json
+          # Retry once only when the CLI recorded a failed Storage upload.
+          if [[ $rc == 1 ]] && jq -e '.errors[0].code=="RESTORE_STOPPED" and .errors[0].detail.code=="STORAGE_UPLOAD_FAILED" and .recovery.requiresRevalidation==true' result.json; then
+            receipt=$(jq -er .recovery.restoreId result.json)
+            [[ "$receipt" =~ ^restore-[a-f0-9-]{36}$ ]]
+            rc=0
+            smoonb restore --non-interactive --auth github-oidc --report json --accept-terms --backup-id "$ID" --confirm-target "$TARGET" --resume "$receipt" < /dev/null > retry.json || rc=$?
+            jq '{version,status,exitCode,backupId,restoreId,components,errors,warnings,checks}' retry.json
+            mv retry.json result.json
+          fi
+          (( rc == 0 )) || exit "$rc"
+          jq -e '.exitCode==0 and .checks.githubOidc!=null and (.status=="success" or .status=="success_with_warnings")' result.json

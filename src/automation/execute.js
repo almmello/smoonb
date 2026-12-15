@@ -33,15 +33,23 @@ function restoreSummary(results, report) {
     if (result.email_delivery_verified === false) report.warnings.push('SMTP_DELIVERY_NOT_VERIFIED');
   }
 }
+async function authorizeOperation(plan,context,report,deps,env) {
+  if (!plan.oidc) return authorize(plan,deps.license || license);
+  plan.finish = await require('./oidc').authorizeGitHub(plan,context,env,deps.oidcFetch);
+  report.checks.githubOidc = plan.check ? 'checked' : 'authorized';
+}
+
 async function restore(plan,context,selected,auth,report,deps,env) {
   const lock = path.join(plan.directory,'.restore-'+context.projectId+'.lock');
   try { await fs.mkdir(lock); } catch { throw new Failure(6,'DESTINATION_LOCKED'); }
   try {
+    const journalKey = plan.oidc ? env.SMOONB_JOURNAL_KEY : env.SMOONB_LICENSE_KEY;
+    if (plan.oidc) plan.restoreId = plan.resume || 'restore-'+require('node:crypto').randomUUID();
     let journal;
-    if (plan.resume) journal = openJournal(plan,context,selected,env.SMOONB_LICENSE_KEY);
+    if (plan.resume) journal = openJournal(plan,context,selected,journalKey);
     const target = await preflight(plan,context,report,deps,auth,journal,selected);
-    await authorize(plan,deps.license || license);
-    journal ??= openJournal(plan,context,selected,env.SMOONB_LICENSE_KEY);
+    await authorizeOperation(plan,context,report,deps,env);
+    journal ??= openJournal(plan,context,selected,journalKey);
     const processDir = journal.dir;
     report.restoreId = journal.id;
     if (plan.resume) {
@@ -94,8 +102,8 @@ async function execute(argv,env=process.env,deps={}) {
     if (!plan.check && plan.restore) await restore(plan,context,selected,auth,report,deps,env);
     else {
       await preflight(plan,context,report,deps,auth);
+      if (plan.oidc || !plan.check) await authorizeOperation(plan,context,report,deps,env);
       if (!plan.check) {
-        await authorize(plan,deps.license || license);
         await backup(plan,context,report,deps.backupSteps);
       }
     }
@@ -106,6 +114,13 @@ async function execute(argv,env=process.env,deps={}) {
     if (failure.exit === 1) report.status = 'incomplete';
     report.errors.push({code:failure.message,fields:failure.fields,...(failure.detail?{detail:failure.detail}:{})});
     report.exitCode = failure.exit;
+  }
+  if (plan?.finish && !plan.check) {
+    try { await plan.finish(report.exitCode===0?'completed':'failed'); }
+    catch {
+      report.errors.push({code:'OIDC_FINALIZATION_UNCONFIRMED',fields:[]});
+      if (!report.exitCode) { report.status='incomplete'; report.exitCode=4; }
+    }
   }
   report.durationSeconds = (Date.now()-started)/1000;
   return {report,format:plan?.report || 'json',language:plan?.config.language || 'en'};

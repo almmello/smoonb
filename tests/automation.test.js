@@ -282,3 +282,70 @@ test('resume binds plan, license, destination and backup and skips only revalida
   await blocked();
   assert.equal((await execute([...f.restore,'--resume','../outside'],f.env,f.deps)).report.exitCode,2);
 });
+
+function github(t) {
+  const f=fixture(t);
+  delete f.env.SMOONB_LICENSE_KEY;
+  Object.assign(f.env,{GITHUB_ACTIONS:'true',ACTIONS_ID_TOKEN_REQUEST_URL:'https://run-qa.actions.githubusercontent.com/token?key=example',
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN:'runner-example'});
+  f.args.push('--auth','github-oidc');
+  const messages=[];
+  f.deps.license=()=>assert.fail('No machine fallback');
+  f.deps.oidcFetch=async(url,options)=>{
+    assert.equal(options.redirect,'error');
+    if (!options.body) {
+      messages.push(new URL(url).searchParams.get('audience'));
+      return Response.json({value:'signed.synthetic.token'});
+    }
+    assert.equal(url,'https://www.smoonb.com/v1/license/github');
+    assert.equal(options.headers.Authorization,'Bearer signed.synthetic.token');
+    assert.equal(messages.pop(),url+'/'+require('node:crypto').createHash('sha256').update(options.body).digest('hex'));
+    const {phase,requestId}=JSON.parse(options.body);
+    messages.push({phase,requestId});
+    return Response.json({allow:true,phase,requestId});
+  };
+  return {...f,messages};
+}
+test('GitHub check is explicit, non-consuming and independent from local licensing',async t=>{
+  const {args,env,deps,messages}=github(t);
+  const {report}=await execute(['check',...args],env,deps);
+  assert.equal(report.exitCode,0);
+  assert.deepEqual(messages.map(m=>m.phase),['check']);
+  assert.deepEqual(report.warnings,['WRITE_ACCESS_NOT_TESTED']);
+  assert.equal(report.checks.githubOidc,'checked');
+  assert.doesNotMatch(JSON.stringify(report),/runner-example|synthetic|githubusercontent/);
+  assert.deepEqual(childEnv({ACTIONS_ID_TOKEN_REQUEST_TOKEN:'abc',SMOONB_JOURNAL_KEY:'abc'}),{});
+});
+test('GitHub backup closes a single logical execution and retries with a fresh JWT',async t=>{
+  const {args,env,deps,messages}=github(t);
+  const request=deps.oidcFetch;
+  deps.oidcFetch=async (...args)=>{
+    const result=await request(...args);
+    if (args[1].body && messages.length===1) throw Error('signed.synthetic.token');
+    return result;
+  };
+  const {report}=await execute(['backup',...args],env,deps);
+  assert.equal(report.exitCode,0);
+  assert.deepEqual(messages.map(m=>m.phase),['start','start','completed']);
+  assert.equal(new Set(messages.map(m=>m.requestId)).size,1);
+});
+test('GitHub denies mixed or missing credentials, unsafe hosts, wrong responses and failed closure',async t=>{
+  const {args,env,deps}=github(t);
+  const run=async (patch={},mock=deps.oidcFetch)=> (await execute(['backup',...args],{...env,...patch},{...deps,oidcFetch:mock})).report;
+  for(const patch of [{SMOONB_LICENSE_KEY:'machine'},{GITHUB_ACTIONS:''},{ACTIONS_ID_TOKEN_REQUEST_URL:'https://run.actions.githubusercontent.com.evil.invalid/'}])
+    assert.equal((await run(patch)).exitCode,2);
+  const invalid=async(url,opts)=>opts.body?Response.json({allow:'true',reasonCode:'runner-example'}):deps.oidcFetch(url,opts);
+  const denied=await run({},invalid);
+  assert.equal(denied.exitCode,3);
+  assert.doesNotMatch(JSON.stringify(denied),/runner-example/);
+  const failed=await run({},(url,opts)=>opts.body&&JSON.parse(opts.body).phase==='completed'?invalid(url,opts):deps.oidcFetch(url,opts));
+  assert.equal(failed.exitCode,4);
+  assert.equal(failed.status,'incomplete');
+  assert.equal(failed.errors[0].code,'OIDC_FINALIZATION_UNCONFIRMED');
+});
+test('OIDC restore requires its independent resume secret',t=>{
+  const {args,env}=github(t);
+  const plan=configure(['restore',...args,'--backup-id','backup-test','--confirm-target',source],env);
+  assert.throws(()=>credentials(plan,env),/JOURNAL_KEY_REQUIRED/);
+  assert.equal(credentials(plan,{...env,SMOONB_JOURNAL_KEY:'a'.repeat(64)}).projectId,source);
+});

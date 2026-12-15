@@ -6,7 +6,7 @@ const {Failure} = require('./config');
 // A journal belongs to one immutable plan and one target. Records are chained,
 // so missing, reordered or altered receipts fail closed. No secret is stored.
 function openJournal(plan, context, selected, licenseKey) {
-  const id = plan.resume || 'restore-'+randomUUID();
+  const id = plan.resume || plan.restoreId || 'restore-'+randomUUID();
   const dir = path.join(plan.directory,id);
   const file = path.join(dir,'journal.jsonl');
   const sign = data => createHmac('sha256',licenseKey).update(data).digest('hex');

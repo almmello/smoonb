@@ -77,6 +77,7 @@ async function inspect(cwd, expectedLock, version) {
     const packed = await packRelease({ root, destination: fixture });
     assert.deepEqual(await fs.readFile(path.join(root, 'package-lock.json')), beforeLock);
     assert.ok(packed.files.includes('runtime-lock.json'));
+    assert.ok(packed.files.includes('src/automation/oidc.js'));
     assert.ok(!packed.files.includes('npm-shrinkwrap.json'));
     assert.ok(packed.files.includes('src/commands/backup/storage-export.js'));
     assert.ok(packed.files.every(f => !/^(tests|scripts|backups)\//.test(f) && !/(^|\/)\.env/.test(f)));
@@ -93,11 +94,11 @@ async function inspect(cwd, expectedLock, version) {
       const allowScripts = scenario === 'default-policy' ? {} : { [`file:${packed.artifact.replace(/\\/g, '/')}`]: true };
       await fs.writeFile(path.join(consumer, 'package.json'), JSON.stringify({ name: `smoonb-${scenario}-test`, version: '1.0.0', private: true, allowScripts }));
       if (scenario === 'upgrade') {
-        console.log('Installing published 1.1.0 before upgrade...');
-        await install('smoonb@1.1.0', consumer, false);
+        console.log('Installing published 1.1.1 before upgrade...');
+        await install('smoonb@1.1.1', consumer, false);
         const baselineDevToolsPresent = await fs.stat(path.join(consumer, 'node_modules/smoonb/node_modules/eslint/package.json')).then(() => true, () => false);
         assert.equal(baselineDevToolsPresent,false);
-        console.log(JSON.stringify({ baselineVersion:'1.1.0', baselineDevToolsPresent }));
+        console.log(JSON.stringify({ baselineVersion:'1.1.1', baselineDevToolsPresent }));
       }
       console.log(`Installing packed release (${scenario}, ignore-scripts=false)...`);
       await install(packed.artifact, consumer, true, scenario !== 'default-policy');
