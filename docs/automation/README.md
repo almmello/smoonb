@@ -73,3 +73,13 @@ stdout is one JSON document by default. Use --report text for a human summary. R
 | 7 | Unexpected internal failure |
 
 Storage backup streams files and ZIP64, with metadata proportional to object count. Allow space for downloads plus ZIP, SQL and temporary files. Database and Storage are not an atomic snapshot. Restore still loads the dump and ZIP into memory. Multi-GiB restores have not been certified. [Roadmap](roadmap.md).
+
+## Storage performance in 1.1.3
+
+Downloads start with up to two lanes and grow by one after two successful rounds, up to eight by default. Set `SMOONB_STORAGE_CONCURRENCY` to 1–32 concurrent transfers per process. One selects serial downloads. This ceiling bounds open files and connections independently of the number of objects.
+
+Transient failures halve concurrency. Downloads share a cooldown with exponential backoff, jitter, Retry-After and up to four attempts per object. Delays above two minutes stop the batch to avoid an early request. Listing requests time out after 30 seconds. A 120-second idle transfer timeout restarts only that object.
+
+Set `SMOONB_PROGRESS=1` to emit numeric Storage events to stderr every 15 seconds during transfers and at bucket completion. JSON output remains on stdout. The estimate uses object counts and may vary with file sizes. Check verifiedFiles, retries, transferMs, transferredBytes, peakConcurrency and archiveMs. Verification compares two listings with the database inventory and rechecks SHA-256 during ZIP creation.
+
+Allow disk space for staged objects and the ZIP. File data streams through bounded buffers. Metadata grows with path count. Database and Storage do not provide an atomic snapshot together. On discrepancies keep the files, check source changes and repeat in a quiet window. After interruption confirm the run, license and artifact state before retrying. Transient download recovery cannot resume from a discarded runner disk.

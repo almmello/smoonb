@@ -163,7 +163,7 @@ test('Storage step preserves partial downloads, reports path failures, and never
   const objects = ['a','b'].map(name => ({ ...object(name), bucket_id:'bucket' }));
   const result = await backup({projectId:'project',backupDir:dir,supabaseUrl:'https://fixture.invalid',supabaseServiceKey:'secret',accessToken:'secret'}, {
     readInventory:async()=>({objects,buckets:[{id:'bucket'}]}), fetch:async()=>new Response(JSON.stringify([{id:'bucket'}])), client:{}, listObjects:async()=>scan(objects),
-    downloadObject:async({name,destination})=>{ if(name==='b') throw h.fault('http_error',404); await fs.writeFile(destination,'abc');return {bytes:3,sha256:'fixture'}; },
+    downloadObject:async({name,destination})=>{ if(name==='b') throw h.fault('http_error',404); await fs.writeFile(destination,'abc');return {bytes:3,sha256:createHash('sha256').update('abc').digest('hex')}; },
     confirm:async()=>assert.fail('incomplete exports must keep staging'),
   });
   assert.equal(result.success,false); assert.equal(result.totalFiles,1);
@@ -181,7 +181,7 @@ test('successful Storage step creates an archive with the exact inventory paths 
   const objects = ['a','b'].map(name => ({ ...object(name), bucket_id:'bucket' }));
   const result = await backup({projectId:'project',backupDir:dir,supabaseUrl:'https://fixture.invalid',supabaseServiceKey:'secret',accessToken:'secret'}, {
     readInventory:async()=>({objects,buckets:[{id:'bucket'}]}), fetch:async()=>new Response(JSON.stringify([{id:'bucket'}])), client:{}, listObjects:async()=>scan(objects),
-    downloadObject:async({destination})=>{ await fs.writeFile(destination,'abc');return {bytes:3,sha256:'fixture'}; }, confirm:async()=>false,
+    downloadObject:async({destination})=>{ await fs.writeFile(destination,'abc');return {bytes:3,sha256:createHash('sha256').update('abc').digest('hex')}; }, confirm:async()=>false,
   });
   assert.equal(result.success,true); assert.equal(result.totalFiles,2); assert.equal(result.buckets[0].missingFiles,0);
   assert.deepEqual(new Set(new AdmZip(path.join(dir,result.zipFile)).getEntries().map(e=>e.entryName)),new Set(['project/bucket/a','project/bucket/b']));

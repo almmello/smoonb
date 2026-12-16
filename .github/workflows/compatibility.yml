@@ -36,3 +36,4 @@ jobs:
           cache-dependency-path: package-lock.json
       - run: npm ci
       - run: npm run test:storage:scale
+      - run: node tests/integration/storage-benchmark.js 1004 5

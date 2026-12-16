@@ -22,7 +22,13 @@ function main(argv) {
   worker.stdout.resume();
   worker.stderr.resume();
   let result;
-  worker.on('message',value=>{ result = value; });
+  worker.on('message',value=>{
+    if (!value?.storageProgress) { result = value; return; }
+    const metrics = value.storageProgress;
+    if (process.env.SMOONB_PROGRESS === '1' && Object.values(metrics).every(n=>n===null || Number.isFinite(n))) {
+      process.stderr.write(JSON.stringify({stage:'storage',...metrics})+'\n');
+    }
+  });
   worker.on('error',()=>{ result = undefined; });
   worker.on('exit',code=>{
     if (!result || code) result = {report:{reportVersion:1,operation:argv[0],version:require('../../package.json').version,

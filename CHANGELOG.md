@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.3] - 2026-12-16
+
+- Reduce Storage round trips on the critical path with bounded concurrent downloads, shared cooldown on transient failures and support for Retry-After. Keep both inventory checks, disk streaming and ZIP64.
+- Reject partial HTTP responses and verify staged content by SHA-256 while writing the archive. Retain partial results on failure.
+- Include aggregate Storage timings, bytes, verified counts and retries in automation reports. Optional progress on stderr leaves stdout compatible.
+- An external interruption can still require license reconciliation. This release does not enable automatic replay, billing changes or cross-runner snapshot recovery.
+
 ## [1.1.2] - 2026-12-15
 
 - Add explicit --auth github-oidc for non-interactive check, backup and restore in the private pilot. Keep machine licensing separate. Require independent journal authentication for OIDC recovery.

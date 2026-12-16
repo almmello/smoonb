@@ -11,7 +11,7 @@ const { decodeCopy } = require('../restore/dump');
 
 // These bound each request, not the number of objects, pages or directories.
 const PAGE_SIZE = 1000;
-const knownCodes = new Set(['http_error', 'network_error', 'request_timeout', 'invalid_response', 'listing_changed', 'unsafe_path', 'local_io_error', 'size_mismatch', 'archive_failed', 'inventory_invalid']);
+const knownCodes = new Set(['http_error', 'network_error', 'request_timeout', 'invalid_response', 'listing_changed', 'unsafe_path', 'local_io_error', 'size_mismatch', 'archive_failed', 'inventory_invalid', 'checksum_mismatch', 'invalid_concurrency', 'interrupted']);
 function fault(code, status) { return Object.assign(new Error(code), { code, status }); }
 function failure(error) {
   const status = Number(error?.status || error?.statusCode);
@@ -20,12 +20,29 @@ function failure(error) {
 function transient(error) {
   return ['network_error', 'request_timeout'].includes(error?.code) || [408, 429, 500, 502, 503, 504].includes(Number(error?.status || error?.statusCode));
 }
-async function retry(operation, { attempts = 4, sleep = ms => new Promise(r => setTimeout(r, ms)), onRetry = () => {} } = {}) {
+function httpFault(status, headers) {
+  const e = fault('http_error', status);
+  const value = headers?.get?.('retry-after')?.trim();
+  if (value) {
+    const delay = /^\d+$/.test(value) ? Number(value)*1000 : Date.parse(value)-Date.now();
+    if (delay > 0) e.retryAfterMs = delay;
+  }
+  return e;
+}
+async function retry(operation, { attempts = 4, sleep = ms => new Promise(r => setTimeout(r, ms)),
+  onRetry = () => {}, beforeAttempt, onPressure, signal } = {}) {
   for (let attempt = 1; ; attempt++) {
+    signal?.throwIfAborted();
+    await beforeAttempt?.();
     try { return await operation(); } catch (error) {
-      if (attempt >= attempts || !transient(error)) throw error;
-      const delay = Math.min(30000, 1000 * 2 ** (attempt - 1)) + Math.floor(Math.random() * 250);
-      onRetry({ attempt, delay, ...failure(error) });
+      signal?.throwIfAborted();
+      if (!transient(error)) throw error;
+      const delay = Math.max(error.retryAfterMs || 0, Math.min(30000, 1000 * 2 ** (attempt - 1))) + Math.floor(Math.random() * 250);
+      const state = { attempt, delay, ...failure(error) };
+      onPressure?.(state);
+      // Do not retry early or let an untrusted header overflow Node timers.
+      if (attempt >= attempts || delay > 120000) throw error;
+      onRetry(state);
       await sleep(delay);
     }
   }
@@ -63,6 +80,7 @@ async function listObjects(client, bucket, { onProgress = () => {}, retryOptions
         const items = await retry(() => request(async signal => {
           const result = await client.storage.from(bucket).list(folder, { limit: PAGE_SIZE, offset, sortBy: { column: 'name', order: 'asc' } }, { signal });
           if (result.error) {
+            if (result.error.originalError?.code === 'http_error') throw result.error.originalError;
             const status = result.error.status || result.error.statusCode;
             throw fault(!status && result.error.name === 'StorageUnknownError' ? 'network_error' : 'http_error', status);
           }
@@ -144,7 +162,7 @@ function reconcile(objects, before, after, downloaded, downloadErrors) {
     consistency: success ? 'matched_inventory_and_two_listings' : listingErrors.length ? 'listing_failed_or_changed' : (changedSinceInventory.length || changedDuringExport.length || unexpected.length || missingFromListing.length) ? 'possible_source_changes_or_inventory_difference' : 'export_failed' };
 }
 
-// Download one response at a time, using an inactivity timeout, not a total-size
+// Each lane streams a response, using an inactivity timeout, not a total-size
 // or total-duration limit. Partials never become successful files.
 async function downloadObject({ url, key, bucket, name, destination, fetchImpl = fetch, idleMs = 120000, retryOptions }) {
   safePath(bucket); safePath(name);
@@ -155,22 +173,24 @@ async function downloadObject({ url, key, bucket, name, destination, fetchImpl =
     let timer;
     const touch = () => { clearTimeout(timer); timer = setTimeout(() => controller.abort(), idleMs); };
     let networkReading = true;
+    const signal = retryOptions?.signal ? AbortSignal.any([controller.signal, retryOptions.signal]) : controller.signal;
     try {
       touch();
       const encoded = [bucket, ...name.split('/')].map(encodeURIComponent).join('/');
-      const response = await fetchImpl(`${url.replace(/\/$/, '')}/storage/v1/object/${encoded}`, { headers: { apikey: key, Authorization: `Bearer ${key}` }, signal: controller.signal, redirect: 'error' });
-      if (!response.ok) { await response.body?.cancel(); throw fault('http_error', response.status); }
+      const response = await fetchImpl(`${url.replace(/\/$/, '')}/storage/v1/object/${encoded}`, { headers: { apikey: key, Authorization: `Bearer ${key}` }, signal, redirect: 'error' });
+      if (response.status !== 200) { await response.body?.cancel(); throw httpFault(response.status, response.headers); }
       if (!response.body) throw fault('invalid_response');
       const hash = createHash('sha256');
       let bytes = 0;
       const meter = new Transform({ transform(chunk, encoding, cb) { touch(); bytes += chunk.length; hash.update(chunk); cb(null, chunk); } });
-      await pipeline(Readable.fromWeb(response.body), meter, fs.createWriteStream(partial, { mode: 0o600 }), { signal: controller.signal });
+      await pipeline(Readable.fromWeb(response.body), meter, fs.createWriteStream(partial, { mode: 0o600 }), { signal });
       networkReading = false;
       clearTimeout(timer);
       await fsp.rename(partial, destination);
       return { bytes, sha256: hash.digest('hex') };
     } catch (error) {
       await fsp.unlink(partial).catch(e => { if (e.code !== 'ENOENT') throw fault('local_io_error'); });
+      if (retryOptions?.signal?.aborted) throw fault('interrupted');
       if (controller.signal.aborted) throw fault('request_timeout');
       if (networkReading && (error instanceof TypeError || ['ECONNRESET', 'ETIMEDOUT'].includes(error?.code) || error?.code?.startsWith('UND_ERR'))) throw fault('network_error');
       throw error;
@@ -190,7 +210,18 @@ async function writeArchive(destination, entries, { onProgress = () => {} } = {}
   try {
     for (const entry of entries) {
       safePath(entry.name);
-      zip.addReadStreamLazy(entry.name, { size: entry.bytes, mode: 0o100600 }, cb => cb(null, fs.createReadStream(entry.file)));
+      zip.addReadStreamLazy(entry.name, { size: entry.bytes, mode: 0o100600 }, cb => {
+        const input = fs.createReadStream(entry.file);
+        if (!entry.sha256) return cb(null,input);
+        const digest = createHash('sha256');
+        const check = new Transform({
+          transform(chunk, enc, done) { digest.update(chunk); done(null,chunk); },
+          flush(done) { done(digest.digest('hex') === entry.sha256 ? null : fault('checksum_mismatch')); },
+        });
+        input.on('error', e=>check.destroy(e));
+        check.on('error', e=>zip.outputStream.destroy(e));
+        cb(null,input.pipe(check));
+      });
     }
     zip.end(); // ZIP64 is selected automatically for large sizes or entry counts.
     await writing;
@@ -204,4 +235,4 @@ async function writeArchive(destination, entries, { onProgress = () => {} } = {}
 }
 function stagePath(root, bucket, name) { return path.join(root, createHash('sha256').update(bucket + '/' + name).digest('hex')); }
 
-module.exports = { listObjects, readInventory, reconcile, downloadObject, writeArchive, stagePath, failure, fault, retry, request, safePath };
+module.exports = { transferPool:require('./transfer-pool').transferPool, httpFault, listObjects, readInventory, reconcile, downloadObject, writeArchive, stagePath, failure, fault, retry, request, safePath };

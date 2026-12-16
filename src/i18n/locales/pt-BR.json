@@ -823,6 +823,7 @@
   "backup.environmentSaved": "Configuração salva em .env.local; disponível para a próxima execução, mesmo se o backup falhar.",
   "backup.storage.processing": "Storage {bucket}: {expected} arquivos esperados pelo inventário do banco.",
   "backup.storage.listed": "Storage {bucket}: {count} arquivos encontrados (paginação em andamento).",
+  "backup.storage.transfer": "Storage {downloaded} baixados, {pending} pendentes, {failures} erros, {retries} repetições | {bytes}/{expectedBytes} B | {filesPerSecond} arquivos/s, {mibPerSecond} MiB/s | {active}/{limit} ativos | {seconds}s, faltam ~{etaSeconds}s, pausa {pauseSeconds}s",
   "backup.storage.downloaded": "Storage {bucket}: {downloaded} baixados; {attempted}/{total} tentativas concluídas.",
   "backup.storage.summary": "Storage {bucket}: esperados {expected}, encontrados {found}, baixados {downloaded}, faltantes {missing}, inesperados {unexpected}, alterados {changed}, erros {errors}.",
   "backup.storage.complete": "Storage: exportação concluída e conferida. Detalhes: storage-verification.json.",

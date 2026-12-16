@@ -65,6 +65,9 @@ function configure(argv, env) {
     catch { throw new Failure(2,'CONFIG_UNREADABLE'); }
   }
   const config = normalize(schema,raw);
+  if (env.SMOONB_STORAGE_CONCURRENCY !== undefined) {
+    requireValid(/^(?:[1-9]|[12][0-9]|3[0-2])$/.test(env.SMOONB_STORAGE_CONCURRENCY),'INVALID_STORAGE_CONCURRENCY',['SMOONB_STORAGE_CONCURRENCY']);
+  }
   const report = values.report ?? env.SMOONB_REPORT ?? config.output.report;
   const directory = values['output-dir'] ?? env.SMOONB_OUTPUT_DIR ?? config.output.directory;
   requireValid(['text','json'].includes(report) && directory.trim() && !directory.includes('\0'), 'INVALID_OUTPUT');

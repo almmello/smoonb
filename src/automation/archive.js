@@ -41,10 +41,12 @@ function summary(name, result) {
     entry.functions_count = entry.functions.length;
   }
   if (name === 'storage') {
-    const counts = ['expectedFiles','foundFiles','downloadedFiles','missingFiles','unexpectedFiles','changedFiles','listingFailures','downloadFailures'];
+    const counts = ['expectedFiles','foundFiles','downloadedFiles','missingFiles','unexpectedFiles','changedFiles','listingFailures','downloadFailures','verifiedFiles','transferMs','transferredBytes','retries'];
     entry.buckets = (result?.buckets || []).map(b=>({name:b.name,success:b.success,
       ...Object.fromEntries(counts.map(k=>[k,b[k] ?? 0]))}));
     for (const k of counts) entry[k] = entry.buckets.reduce((n,b)=>n+b[k],0);
+    entry.archiveMs = result?.archiveMs ?? 0;
+    entry.peakConcurrency = (result?.buckets || []).reduce((n,b)=>Math.max(n,b.peakConcurrency || 0),0);
     entry.totalFiles = entry.downloadedFiles;
     entry.zipFile = result?.zipFile;
   }

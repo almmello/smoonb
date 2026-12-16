@@ -73,3 +73,13 @@ A saída padrão contém um único documento JSON. Use --report text para resumo
 | 7 | Falha interna inesperada |
 
 O backup de Storage usa transferência em fluxo e ZIP64. Os metadados crescem com o número de objetos. Reserve espaço para downloads, ZIP, SQL e temporários. Banco e Storage não formam uma captura atômica. O restore ainda carrega dump e ZIP em memória. Restaurações de vários GiB não foram homologadas. Consulte o [roadmap](roadmap.md).
+
+## Desempenho do Storage na 1.1.3
+
+A exportação começa com até dois downloads. A cada duas rodadas bem-sucedidas sobe uma vaga até oito por padrão. Use `SMOONB_STORAGE_CONCURRENCY` entre 1 e 32 para limitar conexões simultâneas por processo. Um reduz o trabalho a uma transferência por vez. O teto protege conexões e descritores de arquivos. A quantidade de objetos é independente desse valor.
+
+Um erro transitório reduz a concorrência pela metade. O cliente compartilha a pausa e usa até quatro tentativas por objeto com espera exponencial, variação aleatória e Retry-After. Esperas superiores a dois minutos interrompem o lote para evitar nova chamada prematura. As requisições de listagem têm prazo de 30 segundos. Uma transferência sem progresso por 120 segundos recomeça somente aquele objeto.
+
+Com `SMOONB_PROGRESS=1`, eventos numéricos de Storage saem em stderr a cada 15 segundos de transferência e ao término de cada bucket. O resultado JSON continua em stdout. A previsão se baseia nos objetos processados e pode variar muito para tamanhos diferentes. Consulte verifiedFiles, retries, transferMs, transferredBytes, peakConcurrency e archiveMs no resumo. A verificação compara o inventário do banco com duas listagens e confere novamente o SHA-256 ao compactar.
+
+Reserve disco para os objetos e o ZIP. Os conteúdos são processados em fluxo. Os metadados ocupam espaço proporcional ao número de caminhos. Banco e Storage não oferecem snapshot conjunto. Se houver divergência, preserve os arquivos, confira alterações na origem e refaça o backup em período estável. Se a execução for interrompida, confirme o estado do run, da licença e do artefato antes de tentar novamente. A recuperação local de um download transitório não permite retomar um disco descartado de outro runner.

@@ -824,6 +824,7 @@
   "backup.environmentSaved": "Configuration saved to .env.local; available on the next run even if backup fails.",
   "backup.storage.processing": "Storage {bucket}: {expected} files expected from the database inventory.",
   "backup.storage.listed": "Storage {bucket}: {count} files listed (pagination in progress).",
+  "backup.storage.transfer": "Storage {downloaded} downloaded, {pending} pending, {failures} errors, {retries} retries | {bytes}/{expectedBytes} B | {filesPerSecond} files/s, {mibPerSecond} MiB/s | {active}/{limit} active | {seconds}s, ETA ~{etaSeconds}s, cooldown {pauseSeconds}s",
   "backup.storage.downloaded": "Storage {bucket}: {downloaded} downloaded; {attempted}/{total} attempted.",
   "backup.storage.summary": "Storage {bucket}: expected {expected}, found {found}, downloaded {downloaded}, missing {missing}, unexpected {unexpected}, changed {changed}, errors {errors}.",
   "backup.storage.complete": "Storage: export completed and reconciled. Details: storage-verification.json.",

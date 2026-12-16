@@ -26,7 +26,7 @@ module.exports = async ({ projectId, accessToken, backupDir, supabaseUrl, supaba
     const inventory = await h.readInventory(path.join(backupDir, dumpFile));
     const buckets = await h.retry(() => h.request(async signal => {
       const response = await (dependencies.fetch || fetch)(`https://api.supabase.com/v1/projects/${encodeURIComponent(projectId)}/storage/buckets`, { headers: { Authorization: `Bearer ${accessToken}` }, signal, redirect: 'error' });
-      if (!response.ok) { await response.body?.cancel(); throw h.fault('http_error', response.status); }
+      if (!response.ok) { await response.body?.cancel(); throw h.httpFault(response.status, response.headers); }
       const value = await response.json();
       if (!Array.isArray(value)) throw h.fault('invalid_response');
       return value;
@@ -43,7 +43,17 @@ module.exports = async ({ projectId, accessToken, backupDir, supabaseUrl, supaba
       missing: [...expectedBuckets.keys()].filter(id => !remoteBuckets.has(id)),
       unexpected: [...remoteBuckets.keys()].filter(id => !expectedBuckets.has(id)),
     };
-    const client = dependencies.client || createClient(supabaseUrl, supabaseServiceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const client = dependencies.client || createClient(supabaseUrl, supabaseServiceKey, { auth: { persistSession: false, autoRefreshToken: false },
+      // The SDK turns non-2xx responses into StorageApiError without headers.
+      global: { fetch:async (url,init) => {
+        const response = await fetch(url,{...init,redirect:'error'});
+        if (!response.ok && response.headers.has('retry-after')) {
+          await response.body?.cancel();
+          throw h.httpFault(response.status,response.headers);
+        }
+        return response;
+      } },
+    });
     for (const id of new Set([...expectedBuckets.keys(), ...remoteBuckets.keys()])) {
       const report = { name: id, success: false, expectedFiles: grouped.get(id)?.length || 0, foundFiles: 0, downloadedFiles: 0, missingFiles: grouped.get(id)?.length || 0 };
       processed.push(report);
@@ -62,20 +72,43 @@ module.exports = async ({ projectId, accessToken, backupDir, supabaseUrl, supaba
         // Recover known inventory objects even when a listing page failed.
         const names = new Set([...objects.map(o => o.name), ...before.files.keys()]);
         const expected = new Map(objects.map(o => [o.name, o]));
-        let completed = 0;
-        for (const name of names) {
+        const expectedBytes = objects.every(o=>Number.isSafeInteger(o.metadata?.size)) ?
+          objects.reduce((n,o)=>n+o.metadata.size,0) : null;
+        const progress = stats => {
+          const seconds = stats.elapsedMs/1000;
+          const pending = names.size - stats.completed;
+          const rate = seconds ? stats.completed/seconds : 0;
+          const metrics = { expected:objects.length, found:before.files.size, downloaded:downloaded.size,
+            pending, failures:downloadErrors.length, retries:stats.retries, active:stats.active,
+            limit:stats.limit, bytes:stats.bytes, expectedBytes, seconds:Math.round(seconds),
+            filesPerSecond:Number(rate.toFixed(2)), mibPerSecond:seconds ? Number((stats.bytes/1048576/seconds).toFixed(2)) : 0,
+            pauseSeconds:Math.ceil(stats.pausedMs/1000),
+            etaSeconds:!pending ? 0 : stats.completed>=10 && rate && !stats.pausedMs ? Math.ceil(pending/rate) : null };
+          console.log(getT('backup.storage.transfer', { ...metrics, etaSeconds:metrics.etaSeconds ?? '-', expectedBytes:expectedBytes ?? '-' }));
+          dependencies.progress?.(metrics);
+          if (nonInteractive && process.env.SMOONB_PROGRESS === '1') require('node:worker_threads').parentPort?.postMessage({storageProgress:metrics});
+        };
+        const stats = await h.transferPool(names,async (name,retryOptions) => {
           try {
             h.safePath(name);
             const file = h.stagePath(tempDir, id, name);
-            const receipt = await h.downloadObject({ url: supabaseUrl, key: supabaseServiceKey, bucket: id, name, destination: file });
+            const receipt = await h.downloadObject({ url: supabaseUrl, key: supabaseServiceKey, bucket: id, name, destination:file, retryOptions });
+            if (!/^[a-f0-9]{64}$/.test(receipt.sha256)) throw h.fault('invalid_response');
             downloaded.set(name, receipt);
-            archiveEntries.push({ name: `${projectId}/${id}/${name}`, file, bytes: receipt.bytes });
+            archiveEntries.push({ name: `${projectId}/${id}/${name}`, file, bytes:receipt.bytes,
+              sha256:receipt.sha256 });
             const size = expected.get(name)?.metadata?.size;
-            if (size != null && Number(size) !== receipt.bytes) downloadErrors.push({ path: name, code: 'size_mismatch', expectedBytes: Number(size), receivedBytes: receipt.bytes });
-          } catch (error) { downloadErrors.push({ path: name, ...h.failure(error) }); }
-          completed++;
-          if (completed % 100 === 0 || completed === names.size) console.log(getT('backup.storage.downloaded', { bucket: id, downloaded: downloaded.size, attempted: completed, total: names.size }));
-        }
+            if (size != null && Number(size) !== receipt.bytes) {
+              downloadErrors.push({ path:name, code:'size_mismatch', expectedBytes:Number(size), receivedBytes:receipt.bytes });
+              return false;
+            }
+            return receipt;
+          } catch (error) {
+            downloadErrors.push({ path:name, ...h.failure(error) });
+            return false;
+          }
+        }, { signal:dependencies.signal, progress });
+        Object.assign(report,{ transferMs:stats.elapsedMs, transferredBytes:stats.bytes, peakConcurrency:stats.peak, retries:stats.retries });
         console.log(getT('backup.storage.rechecking', { bucket: id }));
         const after = await h.listObjects(client, id, { onProgress });
         process.stdout.write('\n');
@@ -96,10 +129,13 @@ module.exports = async ({ projectId, accessToken, backupDir, supabaseUrl, supaba
     await writeJson(path.join(backupDir, result.verification), verification);
     const zipFile = `${projectId}.storage.zip`;
     console.log(getT('backup.steps.storage.creatingZip'));
+    const zipStart = Date.now();
     await h.writeArchive(path.join(backupDir, zipFile), archiveEntries, { onProgress: ({bytes}) => process.stdout.write(`\rZIP: ${(bytes / 1024 / 1024).toFixed(1)} MiB   `) });
     process.stdout.write('\n');
+    result.archiveMs = Date.now()-zipStart;
     result.zipFile = zipFile;
     result.zipSizeMB = ((await fs.stat(path.join(backupDir, result.zipFile))).size / 1024 / 1024).toFixed(2);
+    for (const bucket of processed) bucket.verifiedFiles = bucket.success ? bucket.downloadedFiles : 0;
     result.success = processed.every(b => b.success) && !result.bucketDifferences.missing.length && !result.bucketDifferences.unexpected.length;
     console.log(getT(result.success ? 'backup.storage.complete' : 'backup.storage.incomplete'));
     if (result.success && (nonInteractive || await (dependencies.confirm || confirm)(getT('backup.steps.storage.cleanup'), false))) {
