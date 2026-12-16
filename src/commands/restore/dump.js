@@ -7,6 +7,9 @@ const managed = new Set([
   'storage',
   'realtime',
   '_realtime',
+  '_analytics',
+  '_supavisor',
+  'storage_vectors',
   'extensions',
   'graphql',
   'graphql_public',
@@ -151,7 +154,7 @@ const verifyForeignKeys = `DO $smoonb_fk$ DECLARE fk record; join_sql text; null
 END $smoonb_fk$;`;
 function buildRestore(
   dump,
-  { sourceProjectId, targetProjectId, remapUrls = true, triggerDigest, verifyOnly = false } = {},
+  { sourceProjectId, targetProjectId, remapUrls = true, triggerDigest, managedData, verifyOnly = false } = {},
 ) {
   const { sections, tables } = dump;
   const schemas = [
@@ -193,19 +196,7 @@ function buildRestore(
       isApplication(t.schema) ||
       (t.schema === 'auth' && t.name !== 'schema_migrations'),
   );
-  const unsupported = tables.filter(
-    (t) =>
-      t.lines.length &&
-      !restored.includes(t) &&
-      !(t.schema === 'storage' && ['objects','buckets'].includes(t.name)) &&
-      !['schema_migrations', 'migrations'].includes(t.name),
-  );
-  if (unsupported.length) {
-    const fields = [...new Set(unsupported.map(t => managed.has(t.schema) ? t.schema : 'managed'))].sort();
-    throw Object.assign(Error('Backup has data requiring a dedicated migration (' + fields.join(', ') + ')'), {
-      code:'MANAGED_DATA_REQUIRES_MIGRATION', fields,
-    });
-  }
+  const recovery = require('./managed').classify(tables, managed, managedData);
   let changedRows = 0;
   for (const [i, t] of restored.entries()) {
     const temp = ident(`smoonb_expected_${i}`);
@@ -276,6 +267,7 @@ function buildRestore(
     summary: {
       success: true,
       verified: true,
+      recovery,
       tables: restored.length,
       triggers_verified: triggers.size,
       rows: restored.reduce((n, t) => n + t.lines.length, 0),

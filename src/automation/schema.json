@@ -126,6 +126,10 @@
           "type": "boolean",
           "default": true
         },
+        "managedData": {
+          "enum": ["strict", "defer-vault-cron"],
+          "default": "strict"
+        },
         "realtimeLimits": {
           "enum": [
             "strict",

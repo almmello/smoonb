@@ -1,0 +1,17 @@
+# Ensaio de recuperação isolada
+
+O padrão de `restore.managedData` é `strict`. Havendo linhas no Vault ou no histórico do Cron, o planejamento rejeita o arquivo antes de gravar. Para restaurar apenas a parte suportada, escolha explicitamente `"managedData": "defer-vault-cron"` dentro de `restore`. Inspecione primeiro o plano com `--check`. Use projeto de destino vazio e separado. Nunca filtre ou edite o dump para conseguir um resultado positivo.
+
+- `resourcePlan.preserved` identifica históricos de migrações e metadados internos da instância Realtime mantidos no destino. As migrações de aplicação são arquivos de referência. Não reaplique automaticamente sobre um banco restaurado.
+- `resourcePlan.pending` informa recurso, contagem e ação sem linhas, comandos ou valores. Reprovisione segredos a partir do cofre autorizado do proprietário. O conteúdo cifrado de outro projeto não é uma credencial portátil. Revise URLs, privilégios e horários antes de criar tarefas. O histórico antigo permanece no arquivo. Nenhuma tarefa é ativada pelo modo de adiamento.
+- Dados desconhecidos em esquemas gerenciados continuam bloqueados. A execução com pendência devolve `incomplete`, saída 1, `MANAGED_ACTION_REQUIRED`. Preserve o relatório e as etapas concluídas. Resolva as pendências separadamente. Repetir o backup sem mudar a origem não resolve essas dependências.
+- Confira roles, grants, RLS, segredos das Functions, remetente SMTP, entrega de e-mail e configurações externas. Faça um teste funcional antes de liberar o destino. A conferência de dados não testa provedores externos.
+
+## Cópia com dois destinatários
+
+O exemplo `github/recovery.py` exige Ubuntu isolado, Python 3.11+, Node LTS e age. Fixe a revisão do script e as ferramentas. Use um diretório temporário privado novo, disco suficiente e um processo por destino. Remova o ambiente após a conferência. O auxiliar não concede licenças nem inicia a restauração.
+
+1. Cada custodiante gera e guarda sua identidade age separadamente. Informe apenas as chaves públicas X25519 separadas por espaço em `SMOONB_RECIPIENTS`. **Cada chave abre a cópia sozinha.** Guarde a chave privada de assinatura Ed25519 PEM em `SMOONB_SIGN_KEY` somente na etapa de assinatura. Fixe a chave pública em outro canal.
+2. No job de backup, execute `python3 recovery.py seal "$BACKUP_DIR" sealed`. Os identificadores vêm de GITHUB_REPOSITORY, GITHUB_RUN_ID e GITHUB_SHA. Armazene somente backup.age, proof.json e proof.sig em repositório privado de artefatos. Releia e confira o hash no destino. Preserve uma cópia independente antes da expiração.
+3. Em job manual autorizado e separado, fixe SOURCE_REPOSITORY, SOURCE_RUN e SOURCE_SHA a partir do registro confiável. Injete SMOONB_VERIFY_KEY e apenas uma SMOONB_AGE_IDENTITY. Execute `python3 recovery.py recover sealed "$EMPTY_DIR"`. Assinatura, origem, digest e manifesto são verificados. Uma identidade incorreta ou arquivo inválido deve deixar o destino sem conteúdo publicado. Confira também o destino do restore e use a confirmação explícita do CLI. A assinatura não garante que o conteúdo SQL seja seguro.
+4. Teste a segunda identidade em máquina limpa. Para rotação, verifique a cópia anterior offline, gere e confira uma nova cópia com os novos destinatários e registre a proveniência. Guarde as chaves anteriores até o término da retenção e a comprovação da recuperação. Remover um destinatário em novas cópias não revoga o acesso às antigas.

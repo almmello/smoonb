@@ -12,6 +12,10 @@ function render({report,format,language}) {
     : ['Completed','Incomplete operation. Check the components.','Check arguments and environment variables.',
       'License denied.','Check connectivity, credentials and permissions.','Backup invalid or missing integrity information.',
       'Operation blocked. Verify destination.','Unexpected error.'];
+  const managed = report.errors.some(e=>['MANAGED_ACTION_REQUIRED','MANAGED_DATA_REQUIRES_MIGRATION'].includes(e.code));
+  if (managed) messages[report.exitCode] = pt ?
+    'Migração separada necessária. Preserve o backup, reponha os segredos do Vault aplicáveis e revise tarefas e histórico do cron sem ativá-las. Repetir o backup não resolve.' :
+    'Separate migration required. Keep this backup, reprovision applicable Vault secrets and review cron jobs and history without enabling jobs. Exporting again will not resolve this.';
   return [report.operation+' — '+messages[report.exitCode],report.backupId,report.restoreId,
     ...Object.entries(report.components).map(([k,v])=>k+' — '+v.status),
     ...report.warnings,...report.errors.map(e=>[e.code,...e.fields].join(' '))].filter(Boolean).join('\n');

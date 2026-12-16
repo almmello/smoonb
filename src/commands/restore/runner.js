@@ -25,6 +25,7 @@ async function runRestore(
     processDir,
     postgresMajor,
     remapUrls = true,
+    managedData,
     realtimeLimits,
     requireEmptyTarget = false,
     journal,
@@ -36,6 +37,7 @@ async function runRestore(
     throw new Error('Restore requires a different, empty destination project');
   const context = {
     journal,
+    managedData,
     triggerDigest:selectedBackup.manifest?.components.database?.triggerDigest,
     backupPath: selectedBackup.path,
     backupFilePath: path.join(selectedBackup.path, selectedBackup.backupFile),
@@ -50,6 +52,7 @@ async function runRestore(
   };
   const report = {
     process: 'restore',
+    recovery:selectedBackup.recovery,
     smoonb_version: require('../../../package.json').version,
     created_at: new Date().toISOString(),
     source_project_id: selectedBackup.projectId,
@@ -162,7 +165,7 @@ async function runRestore(
         console.log((global.smoonbI18n?.t || t)('restore.smtp.accepted'));
     }
     const results = Object.values(report.results);
-    report.status = results.some(
+    report.status = selectedBackup.recovery?.pending.length ? 'requires_action' : results.some(
       (r) => r.status === 'completed_with_accepted_differences',
     )
       ? 'completed_with_accepted_differences'

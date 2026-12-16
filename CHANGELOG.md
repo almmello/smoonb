@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [1.1.4] - 2026-12-16
 
+- Add a restore resource plan and explicit Vault/Cron deferral with incomplete status. Provide an offline dual-recipient recovery example.
+
 - Stream ZIP64 entries during restore and check the entire Storage inventory, CRC and sizes before writes. Bound simultaneous transfers and verify remote content by SHA-256.
 - Preserve the fail-closed restore policy for managed data. Report a dedicated migration requirement in automation without revealing row contents.
 - Keep AdmZip in development fixtures only. Exercise the runtime reader in the scale and benchmark checks.

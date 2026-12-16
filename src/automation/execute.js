@@ -61,11 +61,12 @@ async function restore(plan,context,selected,auth,report,deps,env) {
       const results = await runRestore({
         journal,processDir,selectedBackup:selected,targetProject:target,components:plan.components,
         postgresMajor:context.postgresMajor, remapUrls:plan.config.restore.remapServiceUrls,
+        managedData:plan.config.restore.managedData,
         realtimeLimits:plan.config.restore.realtimeLimits,
         requireEmptyTarget:plan.config.restore.requireEmptyTarget,
       },deps.restoreSteps,{prepareAuthConfig:async()=>auth});
       restoreSummary(results,report);
-      journal.append({type:'completed'});
+      journal.append({type:selected.recovery.pending.length?'requires_action':'completed'});
     } catch {
       const progress = JSON.parse(await fs.readFile(path.join(processDir,'report.json'),'utf8'));
       restoreSummary(progress.results,report);
@@ -91,6 +92,10 @@ async function execute(argv,env=process.env,deps={}) {
     if (plan.restore) {
       report.backupId = plan.backupId;
       selected = await inspectArchive(plan,context);
+      report.resourcePlan=selected.recovery;
+      for (const item of selected.recovery.pending) report.warnings.push(item.action);
+      for (const action of ['REVIEW_ROLES_AND_GRANTS','CHECK_PROVIDER_SECRETS'])
+        if (Object.values(selected.recovery.resources).includes(action)) report.warnings.push(action);
       if (plan.components.authSettings) {
         try {
           auth = await prepareAuth({backupPath:selected.path,targetProject:{targetProjectId:context.projectId},
@@ -107,6 +112,8 @@ async function execute(argv,env=process.env,deps={}) {
         await backup(plan,context,report,deps.backupSteps);
       }
     }
+    if (!plan.check && selected?.recovery.pending.length)
+      throw new Failure(1,'MANAGED_ACTION_REQUIRED',selected.recovery.pending.map(x=>x.resource));
     report.status = report.warnings.length ? 'success_with_warnings' : 'success';
     report.exitCode = 0;
   } catch (error) {

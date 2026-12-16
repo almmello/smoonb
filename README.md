@@ -736,3 +736,5 @@ npm publish ./smoonb-1.1.2.tgz
 npm 12 blocks dependency installation scripts by default. The integration checks that installation policy too, then explicitly permits only the tested smoonb version in temporary fixtures to verify the hooks. It never changes the user's script policy. Runtime modules and the packaged Supabase CLI work under both policies; the blocked hooks only affect the installation message and global-install guard.
 
 This release does not resolve unrelated peer conflicts or engine requirements in a consumer project. Update with `npm install --save-exact smoonb@1.1.2`; manage the application's Node, ESLint and Next.js requirements separately.
+
+[Recovery guide (Portuguese)](docs/automation/RECOVERY.md) — strict by default. Explicit `restore.managedData: "defer-vault-cron"` reports pending actions and exits 1 if any entries are deferred.

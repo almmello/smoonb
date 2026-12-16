@@ -124,10 +124,11 @@ async function inspectArchive(plan,context) {
     if ((c.database || c.storage) && dumpFiles.length !== 1) throw new Failure(5,'DATABASE_DUMP_REQUIRED');
     const selected = {path:dir,projectId:m.project_id,backupFile:dumpFiles[0] || '',manifest:m};
     const backupFilePath = path.join(dir,selected.backupFile);
+    let disposition={pending:[],preserved:[]};
     if (c.database) {
       const {readDump,buildRestore} = require('../commands/restore/dump');
-      buildRestore(readDump(backupFilePath),{sourceProjectId:m.project_id,targetProjectId:context.projectId,triggerDigest:m.components.database.triggerDigest,
-        remapUrls:plan.config.restore.remapServiceUrls});
+      disposition=buildRestore(readDump(backupFilePath),{managedData:plan.config.restore.managedData,sourceProjectId:m.project_id,targetProjectId:context.projectId,triggerDigest:m.components.database.triggerDigest,
+        remapUrls:plan.config.restore.remapServiceUrls}).summary.recovery;
     }
     if (c.storage) await require('../commands/restore/steps/06-storage').storagePlan(dir,backupFilePath);
     if (c.edgeFunctions) {
@@ -147,6 +148,7 @@ async function inspectArchive(plan,context) {
       if ((data.database_settings || data).project_id !== m.project_id || !Object.keys(data.settings || data.database_settings || {}).length)
         throw new Failure(5,'INVALID_SETTINGS');
     }
+    selected.recovery=require('../commands/restore/managed').inventory(m,c,disposition);
     return selected;
   } catch (error) {
     if (error instanceof Failure) throw error;

@@ -134,7 +134,7 @@ async function preflight(plan, context, report, deps = {}, auth, journal, select
       await require('../commands/restore/steps/03-database')({
         backupFilePath:path.join(selected.path,selected.backupFile),targetDatabaseUrl:context.databaseUrl,
         sourceProjectId:selected.projectId,targetProjectId:context.projectId,postgresMajor:context.postgresMajor,
-        remapUrls:plan.config.restore.remapServiceUrls,verifyOnly:true,
+        remapUrls:plan.config.restore.remapServiceUrls,verifyOnly:true,managedData:plan.config.restore.managedData,
         expectedSchema:journal.done.database.schemaDigest,
       });
       checks.databaseReverified = true;

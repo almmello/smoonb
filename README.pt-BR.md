@@ -740,3 +740,5 @@ npm publish ./smoonb-1.1.2.tgz
 O npm 12 bloqueia scripts de instalação de dependências por padrão. A integração testa também essa política e permite explicitamente somente a versão testada do smoonb nos projetos temporários para verificar os hooks. Não altera a política de scripts do usuário. Os módulos de execução e o CLI Supabase incluído funcionam nas duas condições; os hooks bloqueados afetam somente a mensagem de instalação e a proteção contra instalação global.
 
 Esta versão não corrige conflitos de peers ou requisitos de Node do projeto consumidor. Atualize com `npm install --save-exact smoonb@1.1.2` e trate separadamente os requisitos de Node, ESLint e Next.js da aplicação.
+
+[Recuperação e custódia](docs/automation/RECOVERY.md) — o modo estrito é padrão. O adiamento explícito de dados do Vault e Cron retorna saída 1 quando há pendências.
