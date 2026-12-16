@@ -74,7 +74,9 @@ test('remaps only source service hostnames, including escaped JSON, never IDs or
 test('nonempty unsupported managed data blocks restoration instead of being discarded', (t) => {
   const p = path.join(temp(t), 'db.backup');
   fs.writeFileSync(p, dump + dump.replaceAll('public', 'vault'));
-  assert.throws(() => buildRestore(readDump(p)), /dedicated migration/);
+  assert.throws(() => buildRestore(readDump(p)), {
+    code:'MANAGED_DATA_REQUIRES_MIGRATION', fields:['vault'], message:/dedicated migration/,
+  });
 });
 test('Auth configuration is applied, re-read and verified; secrets never appear in the result', async () => {
   let state = { site_url: 'old' };

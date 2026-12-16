@@ -83,3 +83,11 @@ Transient failures halve concurrency. Downloads share a cooldown with exponentia
 Set `SMOONB_PROGRESS=1` to emit numeric Storage events to stderr every 15 seconds during transfers and at bucket completion. JSON output remains on stdout. The estimate uses object counts and may vary with file sizes. Check verifiedFiles, retries, transferMs, transferredBytes, peakConcurrency and archiveMs. Verification compares two listings with the database inventory and rechecks SHA-256 during ZIP creation.
 
 Allow disk space for staged objects and the ZIP. File data streams through bounded buffers. Metadata grows with path count. Database and Storage do not provide an atomic snapshot together. On discrepancies keep the files, check source changes and repeat in a quiet window. After interruption confirm the run, license and artifact state before retrying. Transient download recovery cannot resume from a discarded runner disk.
+
+## Restoring Storage in 1.1.4
+
+The CLI streams ZIP and ZIP64 entries and checks paths, duplicates, available sizes and CRC before writing. It downloads every uploaded object through the authenticated API and compares SHA-256 after optional URL remapping. Use only trusted backups and verify their provenance and signature first.
+
+`SMOONB_STORAGE_CONCURRENCY` also applies to restore, from 1 to 32 with a default of 8. Provide private temporary space for one expanded object per active transfer and the metadata reconciliation SQL. Inventory memory grows with path count. Database restore still reads the dump into memory. Uploads use standard HTTP without partial object resume. Preserve the journal and inspect the destination after interruptions.
+
+`MANAGED_DATA_REQUIRES_MIGRATION` stops writes when Supabase data needs a separate migration. Keep the backup. A new export alone will not resolve it. Reprovision Vault secrets securely and review cron history and jobs separately before enabling any schedule at the destination.

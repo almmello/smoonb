@@ -6,7 +6,7 @@ const path = require('node:path');
 const http = require('node:http');
 const { once } = require('node:events');
 const { createHash } = require('node:crypto');
-const AdmZip = require('adm-zip');
+const {walk} = require('../../src/commands/restore/storage-reader');
 const { downloadObject, writeArchive } = require('../../src/commands/backup/storage-export');
 
 (async () => {
@@ -33,11 +33,16 @@ const { downloadObject, writeArchive } = require('../../src/commands/backup/stor
     entries.push({name:'project/bucket/large',file,bytes:receipt.bytes});
     const zip = path.join(root, 'scale.zip');
     await writeArchive(zip, entries);
-    const archive = new AdmZip(zip); // Same reader used by restore, including ZIP64.
-    assert.equal(archive.getEntries().length, entries.length);
-    assert.equal(createHash('sha256').update(archive.getEntry('project/bucket/large').getData()).digest('hex'), expectedHash);
-    assert.equal(archive.getEntry('project/bucket/empty-65535').getData().length, 0);
-    console.log(JSON.stringify({success:true,httpDownloadBytes:receipt.bytes,zipEntries:entries.length,zip64:true,reader:'adm-zip (restore)',peakRssMiB:Math.round(process.resourceUsage().maxRSS/1024)}));
+    const objects=entries.map(e=>({bucket_id:'bucket',name:e.name.slice('project/bucket/'.length),metadata:{size:e.bytes}}));
+    let checked=0;
+    await walk({objects,archive:zip,sourceProjectId:'project'},async (o,read)=>{
+      const file=await read();
+      if (o.name==='large') assert.equal(file.digest,expectedHash);
+      else assert.equal(file.size,0);
+      checked++;
+    });
+    assert.equal(checked,entries.length);
+    console.log(JSON.stringify({success:true,httpDownloadBytes:receipt.bytes,zipEntries:entries.length,zip64:true,reader:'yauzl (restore)',peakRssMiB:Math.round(process.resourceUsage().maxRSS/1024)}));
   } finally {
     server.closeAllConnections(); await new Promise(resolve => server.close(resolve));
     // Only the unique temporary fixture created by this script.

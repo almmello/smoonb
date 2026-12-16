@@ -83,3 +83,11 @@ Um erro transitório reduz a concorrência pela metade. O cliente compartilha a 
 Com `SMOONB_PROGRESS=1`, eventos numéricos de Storage saem em stderr a cada 15 segundos de transferência e ao término de cada bucket. O resultado JSON continua em stdout. A previsão se baseia nos objetos processados e pode variar muito para tamanhos diferentes. Consulte verifiedFiles, retries, transferMs, transferredBytes, peakConcurrency e archiveMs no resumo. A verificação compara o inventário do banco com duas listagens e confere novamente o SHA-256 ao compactar.
 
 Reserve disco para os objetos e o ZIP. Os conteúdos são processados em fluxo. Os metadados ocupam espaço proporcional ao número de caminhos. Banco e Storage não oferecem snapshot conjunto. Se houver divergência, preserve os arquivos, confira alterações na origem e refaça o backup em período estável. Se a execução for interrompida, confirme o estado do run, da licença e do artefato antes de tentar novamente. A recuperação local de um download transitório não permite retomar um disco descartado de outro runner.
+
+## Restauração do Storage na 1.1.4
+
+O CLI percorre o ZIP e o ZIP64 em fluxo. Antes da escrita, verifica caminhos, duplicidades, tamanhos disponíveis e CRC. No destino, relê cada objeto autenticado e compara o SHA-256 com o conteúdo esperado após o mapeamento opcional de URLs. A restauração exige um backup confiável. Valide a procedência e a assinatura antes de abrir o arquivo.
+
+A variável `SMOONB_STORAGE_CONCURRENCY` também controla as transferências durante a restauração. Use de 1 a 32, com padrão 8. Reserve espaço temporário privado para um objeto descompactado por transferência simultânea e para o SQL de reconciliação. O inventário cresce com a quantidade de objetos e a restauração do banco ainda carrega o dump em memória. O envio é HTTP padrão, sem retomada parcial de um objeto. Em caso de interrupção, preserve o diário e confira o destino antes de repetir.
+
+`MANAGED_DATA_REQUIRES_MIGRATION` indica dados do Supabase que exigem migração própria. A execução para antes das gravações. Guarde a cópia e planeje a migração dos recursos indicados. Repetir o mesmo backup não resolve. Para Vault, planeje a reposição protegida dos segredos. Para cron, examine histórico e tarefas em separado antes de habilitar qualquer agendamento no destino.

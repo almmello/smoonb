@@ -79,7 +79,11 @@ function runSql(databaseUrl, sql, { postgresMajor = 17, timeout } = {}) {
         );
       } else resolve(output.trim());
     });
-    child.stdin.end(sql);
+    if (typeof sql?.pipe === 'function') {
+      require('node:stream').pipeline(sql, child.stdin, err => {
+        if (err && err.code !== 'EPIPE') reject(Error('SQL input stream failed'));
+      });
+    } else child.stdin.end(sql);
   });
 }
 module.exports = { runSql, ident, literal };

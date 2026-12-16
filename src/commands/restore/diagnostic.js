@@ -12,7 +12,10 @@ class RestoreError extends Error {
 }
 function diagnostic(error,stage) {
   const result = { stage, code:'COMPONENT_FAILED', fields:[] };
-  if (error instanceof ConfigurationPlanError || error instanceof ConfigurationVerificationError) {
+  if (error.code==='MANAGED_DATA_REQUIRES_MIGRATION') {
+    result.code = error.code;
+    result.fields = error.fields;
+  } else if (error instanceof ConfigurationPlanError || error instanceof ConfigurationVerificationError) {
     result.code = error instanceof ConfigurationPlanError ? 'CONFIG_INCOMPATIBLE' : 'CONFIG_READBACK_MISMATCH';
     result.fields = error.fields.map(k=>safe.has(k)?k:'unknown_field');
   } else if (error instanceof RestoreError) result.code = error.code;

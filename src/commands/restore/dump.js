@@ -200,10 +200,12 @@ function buildRestore(
       !(t.schema === 'storage' && ['objects','buckets'].includes(t.name)) &&
       !['schema_migrations', 'migrations'].includes(t.name),
   );
-  if (unsupported.length)
-    throw new Error(
-      `Backup has data requiring a dedicated migration: ${unsupported.map((t) => t.table).join(', ')}`,
-    );
+  if (unsupported.length) {
+    const fields = [...new Set(unsupported.map(t => managed.has(t.schema) ? t.schema : 'managed'))].sort();
+    throw Object.assign(Error('Backup has data requiring a dedicated migration (' + fields.join(', ') + ')'), {
+      code:'MANAGED_DATA_REQUIRES_MIGRATION', fields,
+    });
+  }
   let changedRows = 0;
   for (const [i, t] of restored.entries()) {
     const temp = ident(`smoonb_expected_${i}`);

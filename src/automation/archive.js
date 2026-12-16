@@ -129,7 +129,7 @@ async function inspectArchive(plan,context) {
       buildRestore(readDump(backupFilePath),{sourceProjectId:m.project_id,targetProjectId:context.projectId,triggerDigest:m.components.database.triggerDigest,
         remapUrls:plan.config.restore.remapServiceUrls});
     }
-    if (c.storage) require('../commands/restore/steps/06-storage').storagePlan(dir,backupFilePath);
+    if (c.storage) await require('../commands/restore/steps/06-storage').storagePlan(dir,backupFilePath);
     if (c.edgeFunctions) {
       const entries = await fs.readdir(path.join(dir,'edge-functions'),{withFileTypes:true});
       const expected = m.components.edge_functions.functions;
@@ -150,6 +150,7 @@ async function inspectArchive(plan,context) {
     return selected;
   } catch (error) {
     if (error instanceof Failure) throw error;
+    if (error.code==='MANAGED_DATA_REQUIRES_MIGRATION') throw new Failure(5,error.code,error.fields);
     throw new Failure(5,'UNREADABLE_BACKUP');
   }
 }

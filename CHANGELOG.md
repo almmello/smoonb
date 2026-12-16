@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.1.4] - 2026-12-16
+
+- Stream ZIP64 entries during restore and check the entire Storage inventory, CRC and sizes before writes. Bound simultaneous transfers and verify remote content by SHA-256.
+- Preserve the fail-closed restore policy for managed data. Report a dedicated migration requirement in automation without revealing row contents.
+- Keep AdmZip in development fixtures only. Exercise the runtime reader in the scale and benchmark checks.
+
 ## [1.1.3] - 2026-12-16
 
 - Reduce Storage round trips on the critical path with bounded concurrent downloads, shared cooldown on transient failures and support for Retry-After. Keep both inventory checks, disk streaming and ZIP64.

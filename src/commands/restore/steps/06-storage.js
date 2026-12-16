@@ -1,59 +1,18 @@
 const fs = require('fs');
 const path = require('path');
-const AdmZip = require('adm-zip');
+const os = require('node:os');
+const { randomUUID } = require('node:crypto');
+const { storagePlan, walk, keyOf } = require('../storage-reader');
+const { retry, request, httpFault } = require('../../backup/storage-export');
 const { createHash } = require('crypto');
 const { createClient } = require('@supabase/supabase-js');
-const { readDump, records, textArray, remapServiceUrls } = require('../dump');
+const { textArray } = require('../dump');
 const { runSql, literal } = require('../pg');
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const encodePath = (value) =>
   value.split('/').map(encodeURIComponent).join('/');
 
-function storagePlan(backupPath, backupFilePath) {
-  const dump = readDump(backupFilePath);
-  const buckets = records(
-    dump.tables.find((t) => t.schema === 'storage' && t.name === 'buckets'),
-  );
-  const objects = records(
-    dump.tables.find((t) => t.schema === 'storage' && t.name === 'objects'),
-  );
-  const manifest = JSON.parse(
-    fs.readFileSync(path.join(backupPath, 'backup-manifest.json'), 'utf8'),
-  );
-  const files = fs
-    .readdirSync(backupPath)
-    .filter((f) => f.endsWith('.storage.zip'));
-  if (files.length > 1 || (objects.length && files.length !== 1))
-    throw new Error('Storage archive missing or ambiguous');
-  const entries = new Map();
-  if (files.length)
-    for (const e of new AdmZip(path.join(backupPath, files[0])).getEntries()) {
-      if (e.isDirectory) continue;
-      let name = e.entryName;
-      if (name.startsWith(manifest.project_id + '/'))
-        name = name.slice(manifest.project_id.length + 1);
-      if (
-        name.includes('\\') ||
-        name.split('/').some((p) => ['.', '..', ''].includes(p)) ||
-        entries.has(name)
-      )
-        throw new Error('Unsafe or duplicate Storage archive path');
-      entries.set(name, e);
-    }
-  if (
-    entries.size !== objects.length ||
-    objects.some((o) => !entries.has(`${o.bucket_id}/${o.name}`))
-  )
-    throw new Error('Storage archive does not match database inventory');
-  const ids = new Set(buckets.map(b=>b.id));
-  if (ids.size!==buckets.length || buckets.some(b=>!b.id || b.id!==b.name || /[/\\]/.test(b.id) || ['.','..'].includes(b.id)) ||
-      new Set(objects.map(o=>o.bucket_id+'/'+o.name)).size!==objects.length ||
-      objects.some(o=>!ids.has(o.bucket_id))) throw Error('Invalid Storage inventory');
-  return { buckets, objects, entries, sourceProjectId: manifest.project_id };
-}
-
 const { RestoreError } = require('../diagnostic');
-const keyOf = o => o.bucket_id + '/' + o.name;
 const bucketReceipt = b => hash(JSON.stringify([b.id,b.created_at,b.public,b.file_size_limit,b.allowed_mime_types]));
 function bucketMatches(a,b) {
   return a && a.id===b.id && a.public===(b.public==='t') &&
@@ -61,50 +20,58 @@ function bucketMatches(a,b) {
     JSON.stringify(a.allowed_mime_types||null)===JSON.stringify(textArray(b.allowed_mime_types));
 }
 
-function content(plan,o,targetProject,remapUrls) {
-  let changedData = false;
-  const metadata = JSON.parse(o.metadata || '{}');
-  let bytes = plan.entries.get(`${o.bucket_id}/${o.name}`).getData();
-  const textual =
-    /^(text\/|application\/(json|javascript|xml))/.test(
-      metadata.mimetype || '',
-    ) || /\.(html?|css|js|json|txt|md|svg|xml)$/i.test(o.name);
-  if (remapUrls && textual) {
-    const changed = Buffer.from(
-      remapServiceUrls(
-        bytes.toString('utf8'),
-        plan.sourceProjectId,
-        targetProject.targetProjectId,
-      ),
-    );
-    if (!bytes.equals(changed)) {
-      bytes = changed;
-      changedData = true;
-    }
-  }
 
-  return {bytes,changedData,mimetype:metadata.mimetype||'application/octet-stream',
-    cacheControl:metadata.cacheControl||'max-age=3600'};
+async function visit(plan,target,remap,include,task) {
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(),'smoonb-object-'));
+  try {
+    await walk(plan, async (o,read,opts) => {
+      if (!include(o)) return false;
+      const local = path.join(dir,randomUUID());
+      try {
+        const file = await read(local,plan.sourceProjectId,remap && target.targetProjectId);
+        await task(o,file,opts);
+        return {bytes:file.size};
+      } finally { await fs.promises.rm(local,{force:true}); }
+    });
+  } finally { await fs.promises.rmdir(dir); }
 }
 
-async function transfer(target,o,file,upload,overwrite=false) {
-  const headers = {Authorization:'Bearer '+target.targetServiceKey,apikey:target.targetServiceKey};
+async function transfer(target,o,file,upload,opts,overwrite=false) {
   const url = target.targetUrl+'/storage/v1/object/'+(upload?'':'authenticated/')+encodePath(keyOf(o));
-  const options = {headers,signal:AbortSignal.timeout(180000),redirect:'error'};
-  if (upload) {
-    Object.assign(headers,{'x-upsert':String(overwrite),'content-type':file.mimetype,'cache-control':file.cacheControl});
-    Object.assign(options,{method:'POST',body:file.bytes});
-  }
-  const response = await fetch(url,options);
-  if (!response.ok) throw new RestoreError(upload?'STORAGE_UPLOAD_FAILED':'STORAGE_READ_FAILED');
-  if (upload) {
-    const data = await response.json();
-    const id = data.Id || data.id;
-    if (!id || typeof id!=='string') throw new RestoreError('STORAGE_RECEIPT_MISSING');
-    return id;
-  }
-  if (hash(Buffer.from(await response.arrayBuffer()))!==hash(file.bytes))
-    throw new RestoreError('STORAGE_CONTENT_MISMATCH');
+  return retry(()=>request(async signal=>{
+    const headers = {Authorization:'Bearer '+target.targetServiceKey,apikey:target.targetServiceKey};
+    const options = {headers,signal,redirect:'error'};
+    if (upload) {
+      Object.assign(headers,{'x-upsert':String(overwrite),'content-type':file.mimetype,
+        'cache-control':file.cacheControl,'content-length':String(file.size)});
+      Object.assign(options,{method:'POST',duplex:'half',body:file.size?fs.createReadStream(file.filename):Buffer.alloc(0)});
+    }
+    try {
+      const response = await fetch(url,options);
+      if (!response.ok || response.status===206) {
+        await response.body?.cancel();
+        throw httpFault(response.status,response.headers);
+      }
+      if (upload) {
+        const data = await response.json();
+        const id = data.Id || data.id;
+        if (!id || typeof id!=='string') throw new RestoreError('STORAGE_RECEIPT_MISSING');
+        return id;
+      }
+      const digest = createHash('sha256');
+      let size = 0;
+      for await (const chunk of response.body) {
+        size += chunk.length;
+        if (size>file.size) throw new RestoreError('STORAGE_CONTENT_MISMATCH');
+        digest.update(chunk);
+      }
+      if (size!==file.size || digest.digest('hex')!==file.digest)
+        throw new RestoreError('STORAGE_CONTENT_MISMATCH');
+    } finally { options.body?.destroy?.(); }
+  },180000),opts).catch(error=>{
+    if (error instanceof RestoreError) throw error;
+    throw new RestoreError(upload?'STORAGE_UPLOAD_FAILED':'STORAGE_READ_FAILED');
+  });
 }
 
 // Reconcile both catalogs. A matching name alone is never evidence of a prior upload.
@@ -116,21 +83,26 @@ async function verifyReceipts(plan,target,journal,buckets,postgresMajor,remapUrl
   const rows = await runSql(target.targetDatabaseUrl,
     "BEGIN READ ONLY; SELECT json_build_array(bucket_id,name,id,owner_id,user_metadata,metadata->>'mimetype',metadata->>'cacheControl',metadata->>'size') FROM storage.objects; COMMIT;",
     {postgresMajor,timeout:180000});
-  const objects = new Map(plan.objects.map(o=>[keyOf(o),o]));
-  const list = rows ? rows.split('\n').map(s=>JSON.parse(s)) : [];
-  if (list.length!==journal.objects.size) conflict();
-  for (const [bucket,name,id,owner,meta,mime,cache,size] of list) {
+  const list = new Map();
+  for (const line of rows ? rows.split('\n') : []) {
+    const [bucket,name,...metadata] = JSON.parse(line);
     const key = bucket+'/'+name;
-    const o = objects.get(key);
-    const receipt = journal.objects.get(hash(key));
-    if (!o || !receipt || !journal.buckets.has(hash(bucket))) conflict();
-    const file = content(plan,o,target,remapUrls);
+    if (list.has(key) || !journal.buckets.has(hash(bucket)) || !journal.objects.has(hash(key))) conflict();
+    list.set(key,metadata);
+  }
+  if (list.size!==journal.objects.size) conflict();
+  await visit(plan,target,remapUrls,o=>list.has(keyOf(o)),async (o,file,opts)=>{
+    const key=keyOf(o);
+    const [id,owner,meta,mime,cache,size] = list.get(key);
+    const receipt=journal.objects.get(hash(key));
     if (journal.done.storage) {
       if (id!==o.id || owner!==o.owner_id || mime!==file.mimetype || cache!==file.cacheControl ||
-          Number(size)!==file.bytes.length || !require('node:util').isDeepStrictEqual(meta,JSON.parse(o.user_metadata||'null'))) conflict();
+          Number(size)!==file.size || !require('node:util').isDeepStrictEqual(meta,JSON.parse(o.user_metadata||'null'))) conflict();
     } else if (id!==receipt || owner!=null) conflict();
-    await transfer(target,o,file,false);
-  }
+    await transfer(target,o,file,false,opts);
+    list.delete(key);
+  });
+  if (list.size) conflict();
 }
 
 // Keep the existing owner/identity migration isolated from creation and upload.
@@ -141,7 +113,7 @@ function reconcile(o,id,file) {
   const assignments = fields.map(k=>k+'='+value(k)).join(',');
   const expected = fields.map(k=>k+' IS NOT DISTINCT FROM '+value(k)).join(' AND ');
   const where = 'bucket_id='+literal(o.bucket_id)+' AND name='+literal(o.name);
-  const meta = literal(JSON.stringify({mimetype:file.mimetype,cacheControl:file.cacheControl,size:file.bytes.length}));
+  const meta = literal(JSON.stringify({mimetype:file.mimetype,cacheControl:file.cacheControl,size:file.size}));
   return `DO $verify$ BEGIN
     UPDATE storage.objects SET ${assignments} WHERE ${where} AND id=${literal(id)} AND owner_id IS NULL;
     IF NOT FOUND OR NOT EXISTS(SELECT 1 FROM storage.objects WHERE ${where} AND ${expected} AND metadata @> ${meta}::jsonb)
@@ -152,7 +124,7 @@ function reconcile(o,id,file) {
 module.exports = async ({
   backupPath,backupFilePath,targetProject,remapUrls=true,requireEmptyTarget=false,postgresMajor=17,journal,
 }) => {
-  const plan = storagePlan(backupPath,backupFilePath);
+  const plan = await storagePlan(backupPath,backupFilePath);
   const client = createClient(targetProject.targetUrl,targetProject.targetServiceKey,
     {auth:{persistSession:false,autoRefreshToken:false}});
   async function list() {
@@ -176,29 +148,36 @@ module.exports = async ({
       journal.append({type:'bucket',key:hash(b.id),receipt:bucketReceipt(actual)});
     }
   }
-  const sql = [];
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'smoonb-catalog-'));
+  const sql=path.join(dir,'reconcile.sql');
   let completed=0, transformed=0;
-  for (const o of plan.objects) {
-    const file=content(plan,o,targetProject,remapUrls);
-    if (file.changedData) transformed++;
-    const key=hash(keyOf(o));
-    let id=journal?.objects.get(key);
-    if (!id) {
-      id=await transfer(targetProject,o,file,true,!requireEmptyTarget);
-      journal?.append({type:'object',key,receipt:id});
-    }
-    await transfer(targetProject,o,file,false);
-    sql.push(reconcile(o,id,file));
-    completed++;
-    if (completed%50===0 || completed===plan.objects.length)
-      console.log(`Storage: ${completed}/${plan.objects.length} files uploaded and verified.`);
+  try {
+    fs.writeFileSync(sql,'BEGIN;\n',{flag:'wx',mode:0o600});
+    await visit(plan,targetProject,remapUrls,()=>true,async (o,file,opts)=>{
+      if (file.changedData) transformed++;
+      const key=hash(keyOf(o));
+      let id=journal?.resuming && journal.objects.get(key);
+      if (!id) {
+        id=await transfer(targetProject,o,file,true,opts,!requireEmptyTarget);
+        journal?.append({type:'object',key,receipt:id});
+        await transfer(targetProject,o,file,false,opts);
+      }
+      fs.appendFileSync(sql,reconcile(o,id,file)+'\n');
+      completed++;
+      if (completed%100===0 || completed===plan.objects.length)
+        console.log(`Storage: ${completed}/${plan.objects.length} files verified.`);
+    });
+    const actual = await list();
+    if ((requireEmptyTarget && actual.length!==plan.buckets.length) ||
+        plan.buckets.some(b=>!actual.some(a=>bucketMatches(a,b)))) throw new RestoreError('BUCKET_MISMATCH');
+    if (requireEmptyTarget) fs.appendFileSync(sql,`DO $count$ BEGIN IF (SELECT count(*) FROM storage.objects)<>${completed}
+      OR (SELECT count(*) FROM storage.buckets)<>${actual.length} THEN RAISE EXCEPTION USING ERRCODE='SM002'; END IF; END $count$;`);
+    fs.appendFileSync(sql,'\nCOMMIT;\n');
+    if (completed || requireEmptyTarget) await runSql(targetProject.targetDatabaseUrl,fs.createReadStream(sql),{postgresMajor});
+  } finally {
+    fs.rmSync(sql,{force:true});
+    fs.rmdirSync(dir);
   }
-  const actual = await list();
-  if ((requireEmptyTarget && actual.length!==plan.buckets.length) ||
-      plan.buckets.some(b=>!actual.some(a=>bucketMatches(a,b)))) throw new RestoreError('BUCKET_MISMATCH');
-  if (requireEmptyTarget) sql.push(`DO $count$ BEGIN IF (SELECT count(*) FROM storage.objects)<>${completed}
-    OR (SELECT count(*) FROM storage.buckets)<>${actual.length} THEN RAISE EXCEPTION USING ERRCODE='SM002'; END IF; END $count$;`);
-  if (sql.length) await runSql(targetProject.targetDatabaseUrl,'BEGIN;\n'+sql.join('\n')+'\nCOMMIT;',{postgresMajor});
   return {success:true,verified:true,buckets_count:plan.buckets.length,files_restored:true,total_files:completed,
     remapped_files:transformed,verification:'SHA-256 of every downloaded object and restored metadata'};
 };

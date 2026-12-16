@@ -119,7 +119,7 @@ async function preflight(plan, context, report, deps = {}, auth, journal, select
       if (!Array.isArray(buckets)) throw new Error();
       if (restore && journal?.resuming) {
         const storage = require('../commands/restore/steps/06-storage');
-        const inventory=storage.storagePlan(selected.path,path.join(selected.path,selected.backupFile));
+        const inventory=await storage.storagePlan(selected.path,path.join(selected.path,selected.backupFile));
         try { await storage.verifyReceipts(inventory,target,journal,buckets,context.postgresMajor,plan.config.restore.remapServiceUrls); }
         catch { throw new Failure(6,'STORAGE_CHANGED'); }
       } else if (restore && buckets.length) throw new Failure(6,'DESTINATION_BUCKETS_EXIST');

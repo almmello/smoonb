@@ -98,7 +98,7 @@ async function runRestore(
     if (components.database)
       buildRestore(readDump(context.backupFilePath), context);
     if (components.storage)
-      storagePlan(context.backupPath, context.backupFilePath);
+      await storagePlan(context.backupPath, context.backupFilePath);
     // Resolve write-only credentials before restoring the database or any service.
     if (components.authSettings)
       context.authConfig = await prepareAuthConfig(context);

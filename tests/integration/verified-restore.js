@@ -123,7 +123,7 @@ const fixture = `${baseline}
     fs.writeFileSync(file, dump);
     const port = docker(['port', name, '5432/tcp']).trim().split(':').pop();
     const url = (db) =>
-      `postgresql://postgres:fixture@host.docker.internal:${port}/${db}`;
+      `postgresql://postgres:fixture@${process.platform==='linux'?'127.0.0.1':'host.docker.internal'}:${port}/${db}`;
     const args = {
       backupFilePath: file,
       targetDatabaseUrl: url('destination'),
@@ -257,7 +257,7 @@ const fixture = `${baseline}
           options.headers['content-type'],
           'text/html; charset=utf-8',
         );
-        uploaded = Buffer.from(options.body);
+        uploaded = await require('node:stream/consumers').buffer(options.body);
         assert.equal(options.headers['x-upsert'],'false');
         const Id='00000000-0000-0000-0000-000000000002';
         sql('destination',`INSERT INTO storage.objects(id,bucket_id,name,metadata) VALUES('${Id}','assets','page.html','{"size":${uploaded.length},"cacheControl":"no-cache","mimetype":"text/html; charset=utf-8"}');`);
