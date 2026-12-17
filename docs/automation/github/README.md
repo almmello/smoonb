@@ -1,4 +1,4 @@
-# GitHub Actions · 1.1.2 · private pilot / piloto privado
+# GitHub Actions · 1.1.4 · private pilot / piloto privado
 
 [check.yml](check.yml) · [backup.yml](backup.yml) · [restore.yml](restore.yml)
 
@@ -39,3 +39,17 @@ for f in identity.txt sign.pem verify.pem; do base64 -w0 "$f" > "$f.b64"; done
 ```
 
 [GitHub OIDC](https://docs.github.com/en/actions/reference/security/oidc) · [Environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+
+## Retomada entre runners / Cross-runner recovery
+
+O agendamento central e o OIDC continuam restritos ao piloto. A instalação do pacote por si só não habilita o serviço. Após RESTORE_STOPPED, transfira o backup e o diretório de restauração por um canal cifrado. Mantenha a chave permanente de recuperação fora do GitHub. Use o mesmo plano, destino, versão e SMOONB_JOURNAL_KEY em todos os jobs. Confira a última tentativa no servidor antes de usar o exemplo abaixo. Se o diário estiver ausente ou desatualizado, interrompa o processo e confira o destino.
+
+Central scheduling and OIDC require an enabled pilot. After a recorded failure, protect the backup and latest signed journal in transit. Keep permanent recovery keys outside GitHub. Reuse the same plan, destination, CLI and journal key. A missing or stale journal requires operator review. Never retry an ambiguous write automatically.
+
+```bash
+npx --no-install smoonb restore --non-interactive --auth github-oidc --accept-terms \
+  --config config.json --output-dir "$RUNNER_TEMP/work" --backup-id "$BACKUP_ID" \
+  --confirm-target "$SUPABASE_PROJECT_ID" --resume "$RESTORE_ID" --report json
+```
+
+Use o comando somente após aceitar os termos. Os exemplos básicos de workflow exigem configuração separada para armazenamento e recuperação protegidos.

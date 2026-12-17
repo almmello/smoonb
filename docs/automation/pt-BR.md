@@ -1,4 +1,4 @@
-# Operação sem interação · 1.1.2
+# Operação sem interação · 1.1.4
 
 Use uma máquina persistente licenciada. Leia os [termos](../../LICENSE.pt-BR.md) antes de aceitá-los. Cada backup ou restauração passa pela validação normal, que pode vincular a licença e contabilizar a execução. Não use uma chave pessoal em runners temporários. Consulte o [piloto privado do GitHub Actions](github/README.md). As instruções abaixo descrevem o modo local.
 
@@ -7,7 +7,7 @@ Use uma máquina persistente licenciada. Leia os [termos](../../LICENSE.pt-BR.md
 Configure as variáveis da **origem** em ambiente confiável. Copie o [exemplo completo](pt-BR.json) para smoonb.config.json, ajustando a referência opcional $schema para ./node_modules/smoonb/src/automation/schema.json. Sem --config são usados os padrões internos. O CLI não procura arquivos do projeto automaticamente.
 
 ```sh
-npm install --save-exact smoonb@1.1.2
+npm install --save-exact smoonb@1.1.4
 npx smoonb check --non-interactive --config smoonb.config.json
 npx smoonb backup --non-interactive --accept-terms --config smoonb.config.json
 ```
@@ -53,7 +53,7 @@ Os componentes remotos de backup vêm ligados. databaseSeparated inclui schema, 
 | NEXT_PUBLIC_SUPABASE_URL | Opcional para Storage. Derivada da referência do projeto e conferida quando fornecida |
 | SUPABASE_SMTP_PASSWORD | Restore ou check de Auth com SMTP personalizado |
 
-Não é necessária chave anônima. Use credenciais de uma operação por processo. Os arquivos exportados contêm dados sensíveis como registros SQL, nomes de objetos e código de funções. A 1.1.2 não criptografa nem envia o backup a um provedor externo.
+Não é necessária chave anônima. Use credenciais de uma operação por processo. Os arquivos exportados contêm dados sensíveis como registros SQL, nomes de objetos e código de funções. A 1.1.4 não criptografa nem envia o backup a um provedor externo.
 
 Os seis campos de restore.components vêm ligados. Desligue explicitamente os componentes ausentes ou indesejados. remapServiceUrls usa true por padrão. requireEmptyTarget e rejectIncompleteBackup não podem ser desligados. realtimeLimits usa strict. A escolha keep-destination aceita somente limites positivos de capacidade conhecidos, confirmados em nova leitura. Diferenças funcionais ou de segurança falham. A aceitação da senha SMTP pela API não comprova entrega de e-mail.
 

@@ -34,7 +34,7 @@ jobs:
       - run: |
           mkdir "$RUNNER_TEMP/smoonb"
           cd "$RUNNER_TEMP/smoonb"
-          npm install --no-audit --no-fund --save-exact smoonb@1.1.2
+          npm install --no-audit --no-fund --save-exact smoonb@1.1.4
           echo "$RUNNER_TEMP/smoonb/node_modules/.bin" >> "$GITHUB_PATH"
       - run: sudo apt-get update -qq && sudo apt-get install -y age
       - name: Check origin, workflow, immutable artifact and target

@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [1.1.4] - Unreleased
+## [1.1.4] - 2026-12-17
 
 - Merge shared Edge Function sources with conflict detection. Check custom secret names before deployment. Bind OIDC resume to the previous failed request.
 

@@ -1,4 +1,4 @@
-# Hosted recovery candidate
+# Hosted recovery
 
 Use the same CLI package, verified backup, restore plan, destination and journal key across runners. After RESTORE_STOPPED preserve journal.jsonl privately under the reported restoreId in the output directory. Transfer this file only through a protected channel. On a fresh runner restore that directory and pass --resume with that ID. A new OIDC permission may be needed. Keep credentials outside the journal. Reject missing, changed or incomplete evidence. Never replay a database write after an ambiguous interruption. Review the live destination and the latest run first. HMAC alone cannot detect rollback to an older valid journal.
 

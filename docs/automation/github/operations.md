@@ -6,7 +6,7 @@
 
 ### Antes de depender do backup
 
-- **Acesso**. A versão 1.1.2 publicada no npm requer que o operador habilite o serviço e conceda acesso temporário ao repositório privado. Um `check` aprovado confirma a leitura e a identidade naquele momento. O aviso `WRITE_ACCESS_NOT_TESTED` indica que ainda falta testar a restauração.
+- **Acesso**. A versão 1.1.4 requer que o operador habilite o serviço e conceda acesso temporário ao repositório privado. Um `check` aprovado confirma a leitura e a identidade naquele momento. O aviso `WRITE_ACCESS_NOT_TESTED` indica que ainda falta testar a restauração.
 - **Agendamento**. Comece com `workflow_dispatch`. Remova o bloco `schedule` até aprovar a execução manual. Ao adicioná-lo, autorize o novo SHA para todos os fluxos necessários e registre o evento `schedule` separadamente. Aguarde uma execução com esse evento na branch padrão. O GitHub pode atrasar ou descartar disparos. Monitore a idade do último arquivo verificado com um alerta independente.
 - **Guarda**. Baixe o artefato cifrado, confira assinatura, identidade da execução, manifesto e hashes. Guarde outra cópia e as chaves de recuperação separadamente. O exemplo de restore depende de um artefato disponível no GitHub. Depois do vencimento, a cópia offline exige um procedimento próprio de verificação e restauração.
 - **Ensaio**. Use um destino vazio e isolado. Verifique dados, usuários, permissões efetivas, funções, políticas, arquivos e login. A aceitação da senha SMTP pela API não comprova a entrega. Teste o envio com um destinatário autorizado. Meça o tempo até a validação funcional.
