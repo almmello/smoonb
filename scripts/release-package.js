@@ -78,7 +78,7 @@ function runNpm(args, cwd, options = {}) {
 }
 async function removeFixture(directory, parent) {
   if (path.dirname(path.resolve(directory)) !== path.resolve(parent) || !path.basename(directory).startsWith('smoonb-')) throw Error('Unsafe temporary cleanup');
-  await fs.rm(directory, { recursive: true, force: true });
+  await fs.rm(directory, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
 }
 async function copyReleaseFile(root, stage, relative) {
   if (!relative || path.isAbsolute(relative) || relative.split(/[\\/]/).includes('..')) throw Error('Unsafe release file path');
