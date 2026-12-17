@@ -738,3 +738,8 @@ npm 12 blocks dependency installation scripts by default. The integration checks
 This release does not resolve unrelated peer conflicts or engine requirements in a consumer project. Update with `npm install --save-exact smoonb@1.1.2`; manage the application's Node, ESLint and Next.js requirements separately.
 
 [Recovery guide (Portuguese)](docs/automation/RECOVERY.md) — strict by default. Explicit `restore.managedData: "defer-vault-cron"` reports pending actions and exits 1 if any entries are deferred.
+
+### 1.1.4 release candidate
+
+Edge Functions require standard index entry points. Conflicting shared sources block backup. For projects with functions, the private manifest records all custom project secret names, including potentially unused ones. Provision these separately before restore. Values are neither exported nor verified. Legacy snapshots lack this check.
+For OIDC recovery keep the same CLI, signed journal, journal key, artifact and restore plan. The updated validator requires the last failed request ID. Older journals without this binding cannot resume with OIDC.

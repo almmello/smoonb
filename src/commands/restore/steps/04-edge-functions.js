@@ -29,6 +29,10 @@ module.exports = async (
     const names = entries
       .filter((e) => e.isDirectory() && e.name !== '_shared')
       .map((e) => e.name);
+    if (functionInventory && (!Array.isArray(functionInventory.functions) ||
+        functionInventory.functions.length!==names.length ||
+        names.some(n=>!functionInventory.functions.some(f=>f.slug===n))))
+      throw new Error('Incomplete function inventory');
     if (!names.length)
       return {
         success: true,
@@ -46,6 +50,12 @@ module.exports = async (
       await fs.readFile(path.join(backupPath, 'backup-manifest.json'), 'utf8'),
     );
     const metadata = manifest.components?.edge_functions?.functions || [];
+    await require('../function-files').checkSecrets(manifest.components?.edge_functions,targetProject,request);
+    for (const n of names) {
+      const files=await fs.readdir(path.join(source,n),{withFileTypes:true});
+      if (!files.some(f=>f.isFile() && /^index\.[cm]?[jt]sx?$/.test(f.name)))
+        throw new Error('Function entry point missing');
+    }
     const settings = names.map((name) => ({
       name,
       verify_jwt:

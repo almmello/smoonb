@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [1.1.4] - Unreleased
 
+- Merge shared Edge Function sources with conflict detection. Check custom secret names before deployment. Bind OIDC resume to the previous failed request.
+
 - Preserve PostgreSQL role search paths with native list parsing and transactional readback. Recognize verified empty Functions inventories in file-only archives. Surface component diagnostics and support importing authenticated failure journals without a local report.
 
 - Add a restore resource plan and explicit Vault/Cron deferral with incomplete status. Provide an offline dual-recipient recovery example.

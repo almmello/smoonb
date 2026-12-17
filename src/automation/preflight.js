@@ -101,6 +101,16 @@ async function preflight(plan, context, report, deps = {}, auth, journal, select
           throw new Failure(6,detail.code,detail.fields);
         }
       }
+      if (restore && endpoint==='functions' && selected) {
+        try {
+          await require('../commands/restore/function-files').checkSecrets(
+            selected.manifest.components.edge_functions,target,deps.management || management);
+        } catch (e) {
+          if (e instanceof require('../commands/restore/diagnostic').RestoreError)
+            throw new Failure(6,e.code);
+          throw e;
+        }
+      }
       if (restore && endpoint==='functions' && journal?.done.edgeFunctions) {
         const expected=selected.manifest.components.edge_functions.functions;
         if (expected.length!==data.length || expected.some(f=>!data.some(r=>r.slug===f.slug && r.verify_jwt===f.verify_jwt && r.status==='ACTIVE')) ||

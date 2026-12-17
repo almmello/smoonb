@@ -16,6 +16,9 @@ function render({report,format,language}) {
   if (managed) messages[report.exitCode] = pt ?
     'Migração separada necessária. Preserve o backup, reponha os segredos do Vault aplicáveis e revise tarefas e histórico do cron sem ativá-las. Repetir o backup não resolve.' :
     'Separate migration required. Keep this backup, reprovision applicable Vault secrets and review cron jobs and history without enabling jobs. Exporting again will not resolve this.';
+  if (report.errors.some(e=>e.code==='FUNCTION_SECRETS_REQUIRED' || e.detail?.code==='FUNCTION_SECRETS_REQUIRED'))
+    messages[report.exitCode] = pt ? 'Reponha os segredos das Edge Functions no destino. Consulte required_secrets no manifesto. Preserve este backup.' :
+      'Provision missing Edge Function secrets on the target. See required_secrets in the manifest. Keep this backup.';
   return [report.operation+' — '+messages[report.exitCode],report.backupId,report.restoreId,
     ...Object.entries(report.components).map(([k,v])=>k+' — '+v.status),
     ...report.warnings,...report.errors.map(e=>[e.code,...e.fields,e.detail?.code,e.detail?.sqlState,...(e.detail?.fields || [])].filter(Boolean).join(' '))].filter(Boolean).join('\n');

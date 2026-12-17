@@ -73,8 +73,11 @@ async function restore(plan,context,selected,auth,report,deps,env) {
       journal.append({type:selected.recovery.pending.length?'requires_action':'completed'});
     } catch {
       const progress = JSON.parse(await fs.readFile(path.join(processDir,'report.json'),'utf8'));
+      if (progress.status!=='failed' || !progress.failed_component || !progress.error)
+        throw new Failure(6,'RESTORE_OUTCOME_UNKNOWN');
       restoreSummary(progress.results,report);
-      journal.append({type:'failed',stage:progress.failed_component});
+      journal.append({type:'failed',stage:progress.failed_component,
+        ...(plan.oidc ? {requestId:plan.oidcRequestId} : {})});
       report.recovery = {restoreId:journal.id,requiresRevalidation:true,
         completedComponents:Object.keys(journal.done),nextAction:'REVALIDATE_BEFORE_RESUME'};
       const failure = new Failure(1,'RESTORE_STOPPED',[progress.failed_component]);
@@ -111,7 +114,7 @@ async function execute(argv,env=process.env,deps={}) {
     }
     if (!plan.check && plan.restore) await restore(plan,context,selected,auth,report,deps,env);
     else {
-      await preflight(plan,context,report,deps,auth);
+      await preflight(plan,context,report,deps,auth,undefined,selected);
       if (plan.oidc || !plan.check) await authorizeOperation(plan,context,report,deps,env);
       if (!plan.check) {
         await backup(plan,context,report,deps.backupSteps);

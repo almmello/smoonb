@@ -18,6 +18,11 @@ async function authorizeGitHub(plan,context,env,fetcher=fetch) {
   const request = {operation,project:context.projectId,version:require('../../package.json').version,
     backup:plan.backupId || '',restore:plan.restoreId || plan.resume || '',resume:!!plan.resume,
     requestId:randomUUID()};
+  if (plan.resume) {
+    if (!plan.previousRequestId) throw new Failure(6,'INVALID_RESUME_STATE');
+    request.previousRequestId=plan.previousRequestId;
+  }
+  plan.oidcRequestId=request.requestId;
   async function exchange(phase) {
     const body = JSON.stringify({...request,phase});
     url.searchParams.set('audience',service+'/'+createHash('sha256').update(body).digest('hex'));

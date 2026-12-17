@@ -39,6 +39,10 @@ function openJournal(plan, context, selected, licenseKey) {
         accept(event);
       }
       if (last?.type!=='failed') throw Error();
+      if (plan.oidc) {
+        if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(last.requestId || '')) throw Error();
+        plan.previousRequestId=last.requestId;
+      }
     } catch { throw new Failure(6,'INVALID_RESUME_STATE'); }
   }
   return {id,dir,done,buckets,objects,append,resuming:!!plan.resume};

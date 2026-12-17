@@ -39,6 +39,7 @@ function summary(name, result) {
   if (name === 'edgeFunctions') {
     entry.functions = (result?.functions || []).map(({slug,verify_jwt})=>({slug,verify_jwt}));
     entry.functions_count = entry.functions.length;
+    if (result?.required_secrets) entry.required_secrets=result.required_secrets;
   }
   if (name === 'storage') {
     const counts = ['expectedFiles','foundFiles','downloadedFiles','missingFiles','unexpectedFiles','changedFiles','listingFailures','downloadFailures','verifiedFiles','transferMs','transferredBytes','retries'];
@@ -87,7 +88,7 @@ async function backup(plan, context, report, implementations = steps) {
     } catch { result = {success:false}; }
     const entry = summary(name,result);
     manifest.components[key] = entry;
-    const {buckets,functions,...publicFields} = entry; // eslint-disable-line no-unused-vars
+    const {buckets,functions,required_secrets,...publicFields} = entry; // eslint-disable-line no-unused-vars
     report.components[name] = {...publicFields,status:entry.success?'success':'failed'};
     if (entry.warnings?.length) report.warnings.push(...entry.warnings.map(w=>w.code));
     await save();
@@ -142,7 +143,7 @@ async function inspectArchive(plan,context) {
       const actual = entries.filter(e=>e.isDirectory() && e.name !== '_shared').map(e=>e.name);
       if (!isDeepStrictEqual(actual.sort(),expected.map(f=>f.slug).sort()) ||
         expected.some(f=>!/^[-a-zA-Z0-9_]+$/.test(f.slug) || typeof f.verify_jwt !== 'boolean' ||
-          !names.some(n=>n.startsWith('edge-functions/'+f.slug+'/')))) throw new Failure(5,'INVALID_FUNCTION_INVENTORY');
+          !names.some(n=>n.startsWith('edge-functions/'+f.slug+'/') && /^index\.[cm]?[jt]sx?$/.test(n.slice(('edge-functions/'+f.slug+'/').length))))) throw new Failure(5,'INVALID_FUNCTION_INVENTORY');
     }
     for (const [enabled,pattern] of [[c.authSettings,/^auth-settings\.json$/],
       [c.realtimeSettings,/^realtime-settings\.json$/],[c.databaseSettings,/^database-settings-[\d@-]+\.json$/]]) {
