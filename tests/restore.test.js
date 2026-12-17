@@ -56,6 +56,9 @@ test('reads compressed backup without modifying it and preserves COPY values', (
   assert.match(plan.sql, /ON COMMIT DROP/);
   assert.match(plan.sql, /session_replication_role=replica/);
   assert.match(plan.sql, /EXCEPT ALL/);
+  assert.match(plan.sql, /session_replication_role=origin;\s+NOTIFY pgrst, 'reload schema';\s+COMMIT;$/);
+  assert.equal(plan.sql.match(/NOTIFY pgrst/g).length, 1);
+  assert.doesNotMatch(buildRestore(parsed, { verifyOnly: true }).sql, /NOTIFY pgrst/);
 });
 test('COPY decoding handles escapes and preserves null versus literal backslash N', () => {
   assert.equal(decodeCopy('\\N'), null);

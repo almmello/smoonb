@@ -260,7 +260,10 @@ function buildRestore(
       UNION ALL SELECT concat_ws('/',c.oid,pg_get_constraintdef(c.oid)) FROM pg_constraint c
         JOIN pg_namespace n ON n.oid=c.connamespace WHERE n.nspname IN (${scope})
     ) signature;`,
-    'SET LOCAL session_replication_role=origin; COMMIT;',
+    'SET LOCAL session_replication_role=origin;',
+    // Replica mode can suppress DDL notifications. PostgreSQL delivers this only on commit.
+    ...(verifyOnly ? [] : ["NOTIFY pgrst, 'reload schema';"]),
+    'COMMIT;',
   );
   return {
     sql: sql.join('\n'),
