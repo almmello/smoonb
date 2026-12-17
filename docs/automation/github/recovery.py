@@ -127,6 +127,9 @@ def recover(src,out):
             require(proc.wait()==0)
         require(inventory(temp)[0]==proof['manifest'])
         require(not os.path.lexists(target))
+        edge=json.loads((temp/'backup-manifest.json').read_bytes())['components'].get('edge_functions',{})
+        if edge.get('success') is True and edge.get('functions')==[] and edge.get('functions_count')==0:
+            (temp/'edge-functions').mkdir(mode=0o700,exist_ok=True)
         temp.rename(target)
     print(target.name)
 

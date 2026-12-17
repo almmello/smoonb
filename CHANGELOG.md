@@ -4,7 +4,9 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [1.1.4] - 2026-12-16
+## [1.1.4] - Unreleased
+
+- Preserve PostgreSQL role search paths with native list parsing and transactional readback. Recognize verified empty Functions inventories in file-only archives. Surface component diagnostics and support importing authenticated failure journals without a local report.
 
 - Add a restore resource plan and explicit Vault/Cron deferral with incomplete status. Provide an offline dual-recipient recovery example.
 

@@ -54,7 +54,11 @@ async function restore(plan,context,selected,auth,report,deps,env) {
     report.restoreId = journal.id;
     if (plan.resume) {
       const prior = path.join(processDir,'report.json');
-      await fs.copyFile(prior,path.join(processDir,'attempt-'+require('node:crypto').randomUUID()+'.json'));
+      // A fresh runner can import just the authenticated journal.
+      try {
+        if (!(await fs.lstat(prior)).isFile()) throw new Failure(6,'INVALID_RESUME_STATE');
+        await fs.copyFile(prior,path.join(processDir,'attempt-'+require('node:crypto').randomUUID()+'.json'));
+      } catch (error) { if (error.code !== 'ENOENT') throw error; }
       journal.append({type:'resume'});
     }
     try {
@@ -71,7 +75,8 @@ async function restore(plan,context,selected,auth,report,deps,env) {
       const progress = JSON.parse(await fs.readFile(path.join(processDir,'report.json'),'utf8'));
       restoreSummary(progress.results,report);
       journal.append({type:'failed',stage:progress.failed_component});
-      report.recovery = {restoreId:journal.id,requiresRevalidation:true};
+      report.recovery = {restoreId:journal.id,requiresRevalidation:true,
+        completedComponents:Object.keys(journal.done),nextAction:'REVALIDATE_BEFORE_RESUME'};
       const failure = new Failure(1,'RESTORE_STOPPED',[progress.failed_component]);
       failure.detail = progress.error;
       throw failure;

@@ -40,6 +40,7 @@ async function runRestore(
     managedData,
     triggerDigest:selectedBackup.manifest?.components.database?.triggerDigest,
     backupPath: selectedBackup.path,
+    functionInventory: selectedBackup.manifest?.components?.edge_functions,
     backupFilePath: path.join(selectedBackup.path, selectedBackup.backupFile),
     targetProject,
     targetDatabaseUrl: targetProject.targetDatabaseUrl,

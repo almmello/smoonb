@@ -9,7 +9,7 @@ function fingerprint(data) {
     [f.slug,f.id,f.version,f.updated_at,f.verify_jwt,f.status,f.source_sha256]).sort())).digest('hex');
 }
 module.exports = async (
-  { backupPath, targetProject, requireEmptyTarget = false },
+  { backupPath, targetProject, functionInventory, requireEmptyTarget = false },
   { deploy = runSupabase, request = management } = {},
 ) => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'smoonb-functions-'));
@@ -20,7 +20,13 @@ module.exports = async (
       if (!Array.isArray(existing) || existing.length)
         throw new Error('Functions changed since preflight. Refusing to overwrite deployments.');
     }
-    const names = (await fs.readdir(source, { withFileTypes: true }))
+    const entries = await fs.readdir(source, { withFileTypes: true }).catch(error => {
+      if (error.code === 'ENOENT' && functionInventory?.success === true &&
+          functionInventory.functions_count === 0 && Array.isArray(functionInventory.functions) &&
+          !functionInventory.functions.length) return [];
+      throw error;
+    });
+    const names = entries
       .filter((e) => e.isDirectory() && e.name !== '_shared')
       .map((e) => e.name);
     if (!names.length)

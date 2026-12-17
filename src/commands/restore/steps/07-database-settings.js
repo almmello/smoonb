@@ -1,6 +1,24 @@
 const fs = require('fs');
 const path = require('path');
 const { runSql, ident, literal } = require('../pg');
+const { RestoreError } = require('../diagnostic');
+
+// PostgreSQL parses its own list syntax, including quoted commas, doubled
+// quotes and the empty search path. Never splice the list into SQL.
+const lists = new Set(['search_path', 'temp_tablespaces', 'session_preload_libraries',
+  'local_preload_libraries', 'shared_preload_libraries', 'log_destination',
+  'unix_socket_directories', 'synchronous_standby_names', 'pgaudit.log']);
+function setting(scope, name, value) {
+  if (!/^[a-zA-Z_][a-zA-Z_0-9.]*$/.test(name) || typeof value !== 'string' ||
+      /[\0\r\n]/.test(value)) throw new RestoreError('INVALID_SETTING');
+  const prefix = `ALTER ${scope} SET ${ident(name)}`;
+  if (!lists.has(name.toLowerCase())) return prefix + ' TO ' + literal(value) + ';';
+  return [
+    'SELECT pg_catalog.set_config(' + literal(name) + ', ' + literal(value) + ', true);',
+    prefix + ' FROM CURRENT;',
+    'RESET ' + ident(name) + ';',
+  ].join('\n');
+}
 module.exports = async ({ backupPath, targetProject, postgresMajor = 17 }) => {
   const file = fs
     .readdirSync(backupPath)
@@ -33,9 +51,7 @@ module.exports = async ({ backupPath, targetProject, postgresMajor = 17 }) => {
       item.unit && Number(item.setting) >= 0
         ? `${Number(item.setting) * (item.unit === '8kB' ? 8 : 1)}${item.unit === '8kB' ? 'kB' : item.unit}`
         : item.setting;
-    commands.push(
-      `ALTER DATABASE ${ident(new URL(targetProject.targetDatabaseUrl).pathname.slice(1) || 'postgres')} SET ${ident(item.name)} TO ${literal(value)};`,
-    );
+    commands.push(setting('DATABASE ' + ident(new URL(targetProject.targetDatabaseUrl).pathname.slice(1) || 'postgres'), item.name, value));
   }
   for (const role of [
     ...(settings.role_configurations || []),
@@ -44,19 +60,15 @@ module.exports = async ({ backupPath, targetProject, postgresMajor = 17 }) => {
     for (const config of role.config || []) {
       if ((actual.roles[role.role] || []).includes(config)) continue;
       const eq = config.indexOf('=');
-      commands.push(
-        `ALTER ROLE ${ident(role.role)} SET ${ident(config.slice(0, eq))} TO ${literal(config.slice(eq + 1))};`,
-      );
+      if (eq < 1) throw new RestoreError('INVALID_SETTING');
+      commands.push(setting('ROLE ' + ident(role.role), config.slice(0, eq), config.slice(eq + 1)));
     }
   }
-  if (pending.length)
-    throw new Error(
-      `Database platform settings require compatible destination configuration: ${pending.join(', ')}`,
-    );
+  if (pending.length) throw new RestoreError('PLATFORM_SETTINGS_INCOMPATIBLE');
   if (commands.length)
     await runSql(
       targetProject.targetDatabaseUrl,
-      'BEGIN;\n' + commands.join('\n') + '\nCOMMIT;',
+      'BEGIN;\nSET LOCAL standard_conforming_strings = on;\n' + commands.join('\n') + '\nCOMMIT;',
       { postgresMajor },
     );
   const after = await query(
@@ -65,7 +77,7 @@ module.exports = async ({ backupPath, targetProject, postgresMajor = 17 }) => {
   const differences = (settings.postgres_settings || [])
     .filter((s) => after.settings[s.name] !== s.setting)
     .map((s) => s.name);
-  for (const role of settings.role_configurations || [])
+  for (const role of [...(settings.role_configurations || []), ...(settings.pgaudit_configurations || [])])
     if (
       (role.config || []).some(
         (c) => !(after.roles[role.role] || []).includes(c),
@@ -74,10 +86,9 @@ module.exports = async ({ backupPath, targetProject, postgresMajor = 17 }) => {
       differences.push(`role:${role.role}`);
   for (const ext of settings.extensions || [])
     if (!after.extensions[ext.name]) differences.push(`extension:${ext.name}`);
-  if (differences.length)
-    throw new Error(
-      `Database settings verification failed: ${differences.join(', ')}`,
-    );
+  if (differences.length) throw new RestoreError(
+    differences.some(d => d.startsWith('role:')) ? 'ROLE_SETTINGS_MISMATCH' : 'DATABASE_SETTINGS_MISMATCH',
+  );
   return {
     success: true,
     verified: true,

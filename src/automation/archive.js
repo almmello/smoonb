@@ -132,8 +132,13 @@ async function inspectArchive(plan,context) {
     }
     if (c.storage) await require('../commands/restore/steps/06-storage').storagePlan(dir,backupFilePath);
     if (c.edgeFunctions) {
-      const entries = await fs.readdir(path.join(dir,'edge-functions'),{withFileTypes:true});
-      const expected = m.components.edge_functions.functions;
+      const {functions:expected,functions_count:count} = m.components.edge_functions;
+      if (!Array.isArray(expected) || (count !== undefined && count !== expected.length))
+        throw new Failure(5,'INVALID_FUNCTION_INVENTORY');
+      const entries = await fs.readdir(path.join(dir,'edge-functions'),{withFileTypes:true}).catch(error=>{
+        if (error.code==='ENOENT' && !expected.length && count===0) return [];
+        throw error;
+      });
       const actual = entries.filter(e=>e.isDirectory() && e.name !== '_shared').map(e=>e.name);
       if (!isDeepStrictEqual(actual.sort(),expected.map(f=>f.slug).sort()) ||
         expected.some(f=>!/^[-a-zA-Z0-9_]+$/.test(f.slug) || typeof f.verify_jwt !== 'boolean' ||

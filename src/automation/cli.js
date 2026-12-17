@@ -18,7 +18,7 @@ function render({report,format,language}) {
     'Separate migration required. Keep this backup, reprovision applicable Vault secrets and review cron jobs and history without enabling jobs. Exporting again will not resolve this.';
   return [report.operation+' — '+messages[report.exitCode],report.backupId,report.restoreId,
     ...Object.entries(report.components).map(([k,v])=>k+' — '+v.status),
-    ...report.warnings,...report.errors.map(e=>[e.code,...e.fields].join(' '))].filter(Boolean).join('\n');
+    ...report.warnings,...report.errors.map(e=>[e.code,...e.fields,e.detail?.code,e.detail?.sqlState,...(e.detail?.fields || [])].filter(Boolean).join(' '))].filter(Boolean).join('\n');
 }
 function main(argv) {
   const worker = new Worker(module.filename,{workerData:argv,stdin:true,stdout:true,stderr:true});

@@ -89,7 +89,8 @@ jobs:
           umask 077
           rc=0
           smoonb restore --non-interactive --auth github-oidc --report json --accept-terms --backup-id "$ID" --confirm-target "$TARGET" < /dev/null > result.json || rc=$?
-          jq '{version,status,exitCode,backupId,restoreId,components,errors,warnings,checks}' result.json
+          jq '{version,status,exitCode,backupId,restoreId,components,errors,warnings,checks,recovery}' result.json
+          jq -r '.errors[] | [.detail.stage,.code,.detail.code,.detail.sqlState] | map(select(type=="string" and test("^[a-zA-Z0-9_]+$"))) | join(" ")' result.json >> "$GITHUB_STEP_SUMMARY"
           # Retry once only when the CLI recorded a failed Storage upload.
           if [[ $rc == 1 ]] && jq -e '.errors[0].code=="RESTORE_STOPPED" and .errors[0].detail.code=="STORAGE_UPLOAD_FAILED" and .recovery.requiresRevalidation==true' result.json; then
             receipt=$(jq -er .recovery.restoreId result.json)

@@ -130,6 +130,22 @@ const fixture = `${baseline}
       sourceProjectId: 'source',
       targetProjectId: 'destination',
     };
+    const applySettings = require('../../src/commands/restore/steps/07-database-settings');
+    sql('destination','CREATE ROLE phase25;');
+    const settingsFile = path.join(root,'database-settings-test.json');
+    const apply = value => {
+      fs.writeFileSync(settingsFile,JSON.stringify({role_configurations:[
+        {role:'phase25',config:['search_path='+value,'statement_timeout=3s']},
+      ]}));
+      return applySettings({backupPath:root,targetProject:{targetDatabaseUrl:url('destination')}});
+    };
+    for (const value of ['"$user", public, extensions','"a,b", "a""b", public',
+      '"a\'; DROP ROLE phase25; --", public','', 'public', 'public']) {
+      assert.equal((await apply(value)).verified,true);
+    }
+    await assert.rejects(apply('"unterminated'),/Database operation failed/);
+    assert.equal(sql('destination',"SELECT rolconfig[1] FROM pg_roles WHERE rolname='phase25'").trim(),'search_path=public');
+    console.log('PASS: role settings list syntax, rollback and idempotence.');
     const result = await restore(args);
     assert.equal(result.verified, true);
     assert.equal(result.triggers_verified,2);
